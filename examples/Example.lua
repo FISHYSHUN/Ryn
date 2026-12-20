@@ -53,32 +53,6 @@ local Window = Ryn:CreateWindow({
 })
 Window:Center()
 
--- Quick-action bookmarks in the navigation strip
-Window:AddBookmark({
-    Name = "Center",
-    Icon = "Crosshair",
-    Tooltip = "Center window on screen",
-    Callback = function()
-        Window:Center()
-    end,
-})
-
-Window:AddBookmark({
-    Name = "About",
-    Icon = "Star",
-    Tooltip = "Open Ryn info modal",
-    Callback = function()
-        Ryn:Dialog({
-            Title = "Ryn UI v" .. Ryn.Version,
-            Icon = "Terminal",
-            Content = "Modular pixel-art browser UI with Aiming, WeaponVisuals, Visuals, Movement, and Utility.",
-            Buttons = {
-                { Text = "OK", Style = "Primary" },
-            },
-        })
-    end,
-})
-
 -- ============================================================================
 -- TAB 1: HOME
 -- ============================================================================
@@ -680,7 +654,148 @@ UtilRight:AddButton({
 })
 
 -- ============================================================================
--- TAB 6: SETTINGS & CONFIGS
+-- TAB 6: ARSENAL (Game-Specific Mods)
+-- ============================================================================
+local ArsenalTab = Window:AddTab({ Name = "Arsenal", Icon = "Crosshair" })
+ArsenalTab:SetBadge("GAME", "Accent")
+
+local ArsenalBullet = ArsenalTab:AddSection({ Name = "Bullet Mods", Side = "Left" })
+ArsenalBullet:AddToggle({
+    Name = "No Spread",
+    Flag = "ArsenalNoSpread",
+    Default = false,
+    Callback = function(v)
+        Ryn.Arsenal.Config.NoSpread = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalBullet:AddToggle({
+    Name = "No Recoil",
+    Flag = "ArsenalNoRecoil",
+    Default = false,
+    Callback = function(v)
+        Ryn.Arsenal.Config.NoRecoil = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalBullet:AddToggle({
+    Name = "Multi-Bullet",
+    Flag = "ArsenalMultiBullet",
+    Default = false,
+    Callback = function(v)
+        Ryn.Arsenal.Config.MultiBullet = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalBullet:AddSlider({
+    Name = "Bullets Count",
+    Flag = "ArsenalBulletsCount",
+    Min = 1,
+    Max = 12,
+    Increment = 1,
+    Default = 3,
+    Callback = function(v)
+        Ryn.Arsenal.Config.BulletsCount = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalBullet:AddToggle({
+    Name = "Max Range",
+    Flag = "ArsenalMaxRange",
+    Default = false,
+    Callback = function(v)
+        Ryn.Arsenal.Config.MaxRange = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalBullet:AddToggle({
+    Name = "Infinite Ammo",
+    Flag = "ArsenalInfAmmo",
+    Default = false,
+    Callback = function(v)
+        Ryn.Arsenal.Config.InfiniteAmmo = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+
+local ArsenalWeapon = ArsenalTab:AddSection({ Name = "Weapon & View", Side = "Right" })
+ArsenalWeapon:AddToggle({
+    Name = "Rapid Fire",
+    Flag = "ArsenalRapidFire",
+    Default = false,
+    Callback = function(v)
+        Ryn.Arsenal.Config.RapidFire = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalWeapon:AddSlider({
+    Name = "FireRate",
+    Flag = "ArsenalFireRate",
+    Min = 0.01,
+    Max = 0.25,
+    Increment = 0.01,
+    Suffix = "s",
+    Default = 0.02,
+    Callback = function(v)
+        Ryn.Arsenal.Config.FireRateValue = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalWeapon:AddToggle({
+    Name = "Full Auto",
+    Flag = "ArsenalFullAuto",
+    Default = false,
+    Callback = function(v)
+        Ryn.Arsenal.Config.FullAuto = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalWeapon:AddToggle({
+    Name = "Instant Reload",
+    Flag = "ArsenalInstantReload",
+    Default = false,
+    Callback = function(v)
+        Ryn.Arsenal.Config.InstantReload = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalWeapon:AddToggle({
+    Name = "Instant Equip",
+    Flag = "ArsenalInstantEquip",
+    Default = false,
+    Callback = function(v)
+        Ryn.Arsenal.Config.InstantEquip = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalWeapon:AddToggle({
+    Name = "No Slowdown",
+    Flag = "ArsenalNoSlowdown",
+    Default = false,
+    Callback = function(v)
+        Ryn.Arsenal.Config.NoSlowdown = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalWeapon:AddToggle({
+    Name = "Third Person",
+    Flag = "ArsenalThirdPerson",
+    Default = false,
+    Callback = function(v)
+        Ryn.Arsenal.Config.ThirdPerson = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalWeapon:AddButton({
+    Name = "Restore Original Weapon Stats",
+    Callback = function()
+        Ryn.Arsenal:RestoreAll()
+        Ryn:Notify({ Title = "Arsenal", Content = "Restored original weapon values.", Type = "Info", Duration = 2 })
+    end,
+})
+
+-- ============================================================================
+-- TAB 7: SETTINGS & CONFIGS
 -- ============================================================================
 local SettingsTab = Window:AddTab({ Name = "Settings", Icon = "Settings" })
 

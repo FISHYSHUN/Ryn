@@ -8,6 +8,10 @@ return function(Ryn)
     local Services = Ryn._Services
     local UserInputService = Services.UserInputService
     local RunService = Services.RunService
+    local TextService = nil
+    pcall(function()
+        TextService = Services.TextService or Services.getService("TextService")
+    end)
 
     local Internal = Ryn._Internal
     local create = Internal.create
@@ -1818,141 +1822,12 @@ return function(Ryn)
         bindTheme(topAccent, { BackgroundColor3 = "Accent" })
         applyPixelGradient(topAccent, 0, "Accent", "AccentAlt", 8)
 
-        -- Title Bar (32px)
-        local titleBar = create("Frame", {
-            Name = "TitleBar",
-            BorderSizePixel = 0,
-            Position = UDim2.fromOffset(0, 2),
-            Size = UDim2.new(1, 0, 0, 30),
-            ZIndex = 11,
-        }, winBody)
-        bindTheme(titleBar, { BackgroundColor3 = "TopBar" })
-        applyPixelGradient(titleBar, 0, "TopBar", "WindowBg", 6)
-        makeClampedDraggable(titleBar, winOuter)
-
-        -- Pixel Logo Icon + Title
-        local logoWrap = create("Frame", {
-            BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(10, 7),
-            Size = UDim2.fromOffset(16, 16),
-            ZIndex = 12,
-        }, titleBar)
-        renderPixelIcon(logoWrap, cfg.Icon or "Terminal", 2, "Accent")
-
-        local titleLabel = create("TextLabel", {
-            BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(32, 0),
-            Size = UDim2.new(0, 0, 1, 0),
-            AutomaticSize = Enum.AutomaticSize.X,
-            Font = PIXEL_FONT,
-            Text = title,
-            TextSize = 16,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            ZIndex = 12,
-        }, titleBar)
-        bindTheme(titleLabel, { TextColor3 = "Text" })
-
-        local subLabel = create("TextLabel", {
-            BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(32 + math.max(36, #title * 11) + 8, 2),
-            Size = UDim2.new(0, 160, 1, 0),
-            Font = MONO_FONT,
-            Text = subtitle,
-            TextSize = 11,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            ZIndex = 12,
-        }, titleBar)
-        bindTheme(subLabel, { TextColor3 = "TextMuted" })
-
-        -- Right-aligned TitleBar cluster: Bookmarks + [ToggleKey] Toggle (8px spacing, left of Min/Close)
-        local titleRightHolder = create("Frame", {
-            Name = "TitleRightCluster",
-            BackgroundTransparency = 1,
-            AnchorPoint = Vector2.new(1, 0.5),
-            Position = UDim2.new(1, -58, 0.5, 0),
-            Size = UDim2.fromOffset(0, 20),
-            AutomaticSize = Enum.AutomaticSize.X,
-            ZIndex = 12,
-        }, titleBar)
-        create("UIListLayout", {
-            FillDirection = Enum.FillDirection.Horizontal,
-            HorizontalAlignment = Enum.HorizontalAlignment.Right,
-            VerticalAlignment = Enum.VerticalAlignment.Center,
-            SortOrder = Enum.SortOrder.LayoutOrder,
-            Padding = UDim.new(0, 8),
-        }, titleRightHolder)
-
-        local bookmarkHolder = create("Frame", {
-            Name = "Bookmarks",
-            BackgroundTransparency = 1,
-            LayoutOrder = 1,
-            Size = UDim2.fromOffset(0, 19),
-            AutomaticSize = Enum.AutomaticSize.X,
-            ZIndex = 12,
-        }, titleRightHolder)
-        create("UIListLayout", {
-            FillDirection = Enum.FillDirection.Horizontal,
-            HorizontalAlignment = Enum.HorizontalAlignment.Right,
-            VerticalAlignment = Enum.VerticalAlignment.Center,
-            Padding = UDim.new(0, 4),
-        }, bookmarkHolder)
-
-        local keyHintLabel = create("TextLabel", {
-            BackgroundTransparency = 1,
-            LayoutOrder = 2,
-            Size = UDim2.fromOffset(0, 20),
-            AutomaticSize = Enum.AutomaticSize.X,
-            Font = MONO_FONT,
-            Text = "[" .. toggleKey.Name .. "] Toggle",
-            TextSize = 11,
-            TextXAlignment = Enum.TextXAlignment.Right,
-            ZIndex = 12,
-        }, titleRightHolder)
-        bindTheme(keyHintLabel, { TextColor3 = "TextMuted" })
-
-        -- Window Control Buttons (Minimize & Hide/Close)
-        local btnMin = create("TextButton", {
-            Name = "MinimizeBtn",
-            AutoButtonColor = false,
-            BorderSizePixel = 0,
-            Position = UDim2.new(1, -50, 0, 5),
-            Size = UDim2.fromOffset(20, 20),
-            Text = "",
-            ZIndex = 12,
-        }, titleBar)
-        bindTheme(btnMin, { BackgroundColor3 = "ControlBg" })
-        local minIcon = create("Frame", {
-            BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(2, 2),
-            Size = UDim2.fromOffset(16, 16),
-            ZIndex = 13,
-        }, btnMin)
-        renderPixelIcon(minIcon, "Minimize", 2, "TextMuted")
-
-        local btnClose = create("TextButton", {
-            Name = "CloseBtn",
-            AutoButtonColor = false,
-            BorderSizePixel = 0,
-            Position = UDim2.new(1, -26, 0, 5),
-            Size = UDim2.fromOffset(20, 20),
-            Text = "",
-            ZIndex = 12,
-        }, titleBar)
-        bindTheme(btnClose, { BackgroundColor3 = "ControlBg" })
-        local closeIcon = create("Frame", {
-            BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(2, 2),
-            Size = UDim2.fromOffset(16, 16),
-            ZIndex = 13,
-        }, btnClose)
-        renderPixelIcon(closeIcon, "Close", 2, "Danger")
-
-        -- Browser Tab Strip (32px) — strictly button-based section tabs, NO search bar
+        -- Browser Tab Strip (36px) directly under topAccent — draggable, NO search bar, NO TitleBar
         local tabStrip = create("ScrollingFrame", {
             Name = "BrowserTabStrip",
             BorderSizePixel = 0,
-            Position = UDim2.fromOffset(0, 32),
-            Size = UDim2.new(1, 0, 0, 32),
+            Position = UDim2.fromOffset(0, 2),
+            Size = UDim2.new(1, 0, 0, 36),
             CanvasSize = UDim2.new(0, 0, 0, 0),
             AutomaticCanvasSize = Enum.AutomaticSize.X,
             ScrollBarThickness = 2,
@@ -1960,6 +1835,7 @@ return function(Ryn)
             ZIndex = 11,
         }, winBody)
         bindTheme(tabStrip, { BackgroundColor3 = "TabBar", ScrollBarImageColor3 = "AccentDark" })
+        makeClampedDraggable(tabStrip, winOuter)
 
         create("UIListLayout", {
             FillDirection = Enum.FillDirection.Horizontal,
@@ -1969,22 +1845,23 @@ return function(Ryn)
         }, tabStrip)
 
         create("UIPadding", {
-            PaddingLeft = UDim.new(0, 6),
-            PaddingRight = UDim.new(0, 6),
-            PaddingTop = UDim.new(0, 4),
+            PaddingLeft = UDim.new(0, 8),
+            PaddingRight = UDim.new(0, 8),
+            PaddingTop = UDim.new(0, 6),
+            PaddingBottom = UDim.new(0, 0),
         }, tabStrip)
 
-        -- Content Viewport (starts directly at y = 64 below BrowserTabStrip)
+        -- Content Viewport (starts directly at y = 38 below BrowserTabStrip)
         local contentArea = create("Frame", {
             Name = "ContentArea",
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(0, 64),
-            Size = UDim2.new(1, 0, 1, -64),
+            Position = UDim2.fromOffset(0, 38),
+            Size = UDim2.new(1, 0, 1, -38),
             ClipsDescendants = true,
             ZIndex = 11,
         }, winBody)
 
-        -- Window Toggle / Center / AnimatedBg / Minimize behavior
+        -- Window Toggle / Center / AnimatedBg behavior
         function Window:SetAnimatedBg(enabled)
             if animBg and animBg.SetEnabled then
                 animBg:SetEnabled(enabled ~= false)
@@ -2008,29 +1885,6 @@ return function(Ryn)
             winOuter.Position = UDim2.new(0.5, -sz.X.Offset / 2, 0.5, -sz.Y.Offset / 2)
         end
 
-        local pillWidth = math.max(210, 32 + math.max(36, #title * 11) + 64)
-        btnMin.MouseButton1Click:Connect(function()
-            Window.Minimized = not Window.Minimized
-            closeActivePopup()
-            if Window.Minimized then
-                tabStrip.Visible = false
-                contentArea.Visible = false
-                subLabel.Visible = false
-                titleRightHolder.Visible = false
-                tween(winOuter, 0.1, { Size = UDim2.fromOffset(pillWidth, 36) })
-            else
-                tween(winOuter, 0.1, { Size = Window.FullSize })
-                subLabel.Visible = true
-                titleRightHolder.Visible = true
-                tabStrip.Visible = true
-                contentArea.Visible = true
-            end
-        end)
-
-        btnClose.MouseButton1Click:Connect(function()
-            Window:SetVisible(false)
-        end)
-
         track(UserInputService.InputBegan:Connect(function(input, gp)
             if gp then return end
             if input.KeyCode == Window.ToggleKey then
@@ -2038,76 +1892,11 @@ return function(Ryn)
             end
         end))
 
-        -- ====================================================================
-        -- Major #5: WINDOW BOOKMARKS (compact pinned quick-action buttons)
-        -- ====================================================================
-
-        function Window:AddBookmark(bmCfg)
-            if type(bmCfg) == "string" then
-                bmCfg = { Name = bmCfg }
-            end
-            bmCfg = bmCfg or {}
-            local bName = bmCfg.Name or "Pin"
-            local bIcon = bmCfg.Icon
-            local cb = bmCfg.Callback or function() end
-
-            local bmBtn = create("TextButton", {
-                Name = "Bookmark_" .. bName,
-                AutoButtonColor = false,
-                BorderSizePixel = 0,
-                Size = UDim2.fromOffset(0, 18),
-                AutomaticSize = Enum.AutomaticSize.X,
-                Text = "",
-                ZIndex = 13,
-            }, bookmarkHolder)
-            bindTheme(bmBtn, { BackgroundColor3 = "ControlBg" })
-
-            create("UIPadding", {
-                PaddingLeft = UDim.new(0, 5),
-                PaddingRight = UDim.new(0, 5),
-            }, bmBtn)
-            create("UIListLayout", {
-                FillDirection = Enum.FillDirection.Horizontal,
-                VerticalAlignment = Enum.VerticalAlignment.Center,
-                Padding = UDim.new(0, 4),
-            }, bmBtn)
-
-            if bIcon then
-                local iWrap = create("Frame", {
-                    BackgroundTransparency = 1,
-                    Size = UDim2.fromOffset(8, 8),
-                    ZIndex = 14,
-                }, bmBtn)
-                renderPixelIcon(iWrap, bIcon, 1, "Accent")
-            end
-
-            local bLbl = create("TextLabel", {
-                BackgroundTransparency = 1,
-                Size = UDim2.fromOffset(0, 16),
-                AutomaticSize = Enum.AutomaticSize.X,
-                Font = MONO_FONT,
-                Text = bName,
-                TextSize = 11,
-                ZIndex = 14,
-            }, bmBtn)
-            bindTheme(bLbl, { TextColor3 = "Text" })
-            attachTooltip(bmBtn, bmCfg.Tooltip)
-
-            bmBtn.MouseEnter:Connect(function()
-                bindTheme(bmBtn, { BackgroundColor3 = "ControlHover" })
-            end)
-            bmBtn.MouseLeave:Connect(function()
-                bindTheme(bmBtn, { BackgroundColor3 = "ControlBg" })
-            end)
-            bmBtn.MouseButton1Click:Connect(function()
-                task.spawn(cb)
-            end)
-
+        -- Safe no-op AddBookmark for backwards compatibility (TitleBar removed)
+        function Window:AddBookmark()
             local bmObj = {
-                Button = bmBtn,
-                SetText = function(_, txt)
-                    bLbl.Text = tostring(txt)
-                end,
+                Button = nil,
+                SetText = function() end,
             }
             table.insert(self.Bookmarks, bmObj)
             return bmObj
@@ -2135,13 +1924,22 @@ return function(Ryn)
                 Disabled = false,
             }
 
-            local baseTabWidth = math.max(96, #tabName * 8 + 46)
+            local textW = #tabName * 9
+            if TextService then
+                local ok, sz = pcall(function()
+                    return TextService:GetTextSize(tabName, 13, PIXEL_FONT, Vector2.new(600, 28))
+                end)
+                if ok and sz then
+                    textW = sz.X
+                end
+            end
+            local baseTabWidth = math.max(96, math.ceil(textW) + 44)
 
             local tabBtn = create("TextButton", {
                 Name = "Tab_" .. tabName,
                 AutoButtonColor = false,
                 BorderSizePixel = 0,
-                Size = UDim2.fromOffset(baseTabWidth, 28),
+                Size = UDim2.fromOffset(baseTabWidth, 30),
                 Text = "",
                 ZIndex = 12,
             }, tabStrip)
@@ -2161,7 +1959,7 @@ return function(Ryn)
 
             local tabIconWrap = create("Frame", {
                 BackgroundTransparency = 1,
-                Position = UDim2.fromOffset(10, 6),
+                Position = UDim2.fromOffset(10, 7),
                 Size = UDim2.fromOffset(16, 16),
                 ZIndex = 13,
             }, tabBtn)
@@ -2204,17 +2002,18 @@ return function(Ryn)
             function Tab:SetBadge(text, colorKey)
                 if text == nil or text == "" then
                     badgeFrame.Visible = false
-                    tabBtn.Size = UDim2.fromOffset(baseTabWidth, 28)
+                    tabBtn.Size = UDim2.fromOffset(baseTabWidth, 30)
                     tabLbl.Size = UDim2.new(1, -40, 1, -2)
                 else
                     local str = tostring(text)
                     local bw = math.max(18, #str * 7 + 8)
+                    local badgeExtra = bw + 8
                     badgeLbl.Text = str
                     badgeFrame.Size = UDim2.fromOffset(bw, 14)
                     badgeFrame.Visible = true
                     bindTheme(badgeFrame, { BackgroundColor3 = colorKey or "Accent" })
-                    tabBtn.Size = UDim2.fromOffset(baseTabWidth + bw + 6, 28)
-                    tabLbl.Size = UDim2.new(1, -(46 + bw), 1, -2)
+                    tabBtn.Size = UDim2.fromOffset(baseTabWidth + badgeExtra, 30)
+                    tabLbl.Size = UDim2.new(1, -(40 + badgeExtra), 1, -2)
                 end
             end
 
