@@ -10,17 +10,22 @@ return function(Ryn)
     local Services = Ryn._Services
     local Players = Services.Players
     local RunService = Services.RunService
+    local UserInputService = Services.UserInputService
     local LocalPlayer = Services.LocalPlayer
     local track = Ryn._Internal.track
     local create = Ryn._Internal.create
     local RootGui = Ryn._Internal.RootGui
 
     local MUZZLE_NAMES = {
+        "Flash",
         "Muzzle",
         "MuzzleAttachment",
         "FirePoint",
         "Barrel",
         "Tip",
+        "2Flash",
+        "MuzzleFlash",
+        "ShootPart",
         "Handle",
     }
 
@@ -38,6 +43,9 @@ return function(Ryn)
             SpreadAngle = 3,
             ShowRicochet = false,
             RicochetLength = 60,
+            ShowShotTracers = true,
+            TracerDuration = 0.75,
+            TracerColor = Color3.fromRGB(255, 220, 95),
             HitPlayerColor = Color3.fromRGB(255, 85, 110),
             HitWallColor = Color3.fromRGB(110, 225, 160),
             MissColor = Color3.fromRGB(140, 175, 255),
@@ -49,9 +57,11 @@ return function(Ryn)
         _Running = false,
         _Destroyed = false,
         _Conn = nil,
+        _InputConn = nil,
         _UseDrawing = nil,
         _Drawings = {},
         _Gui = {},
+        _Tracers = {},
         _LastResult = nil,
     }
 
@@ -59,32 +69,62 @@ return function(Ryn)
         return workspace.CurrentCamera
     end
 
-    local function findMuzzleOrigin(character)
-        if not character then
-            return nil, "Camera", nil
+    local function searchContainerForMuzzle(container, prefix)
+        if not container then
+            return nil, nil
         end
-        local tool = character:FindFirstChildOfClass("Tool")
-        if not tool then
-            return nil, "Camera", nil
-        end
-
         for _, name in ipairs(MUZZLE_NAMES) do
-            local inst = tool:FindFirstChild(name, true)
+            local inst = container:FindFirstChild(name, true)
             if inst then
                 if inst:IsA("Attachment") then
-                    return inst.WorldCFrame, "Tool." .. inst.Name, tool
+                    return inst.WorldCFrame, prefix .. "." .. inst.Name
                 elseif inst:IsA("BasePart") then
-                    return inst.CFrame, "Tool." .. inst.Name, tool
+                    return inst.CFrame, prefix .. "." .. inst.Name
+                end
+            end
+        end
+        return nil, nil
+    end
+
+    local function findMuzzleOrigin(character, cam)
+        if character then
+            local tool = character:FindFirstChildOfClass("Tool")
+            if tool then
+                local cf, src = searchContainerForMuzzle(tool, "Tool")
+                if cf then
+                    return cf, src, tool
+                end
+                local anyPart = tool:FindFirstChildWhichIsA("BasePart")
+                if anyPart then
+                    return anyPart.CFrame, "Tool." .. anyPart.Name, tool
+                end
+                return nil, "Camera", tool
+            end
+        end
+
+        -- Viewmodel support (Arsenal Camera.Arms, etc.)
+        if cam then
+            local arms = cam:FindFirstChild("Arms")
+            if arms then
+                local cf, src = searchContainerForMuzzle(arms, "Arms")
+                if cf then
+                    return cf, src, arms
                 end
             end
         end
 
-        local anyPart = tool:FindFirstChildWhichIsA("BasePart")
-        if anyPart then
-            return anyPart.CFrame, "Tool." .. anyPart.Name, tool
+        -- Third-person weapon model fallback (e.g. character.Gun)
+        if character then
+            local gun = character:FindFirstChild("Gun") or character:FindFirstChild("Weapon")
+            if gun then
+                local cf, src = searchContainerForMuzzle(gun, gun.Name)
+                if cf then
+                    return cf, src, gun
+                end
+            end
         end
 
-        return nil, "Camera", tool
+        return nil, "Camera", nil
     end
 
     local function resolveHitPlayer(instance)
@@ -111,16 +151,18 @@ return function(Ryn)
         end
 
         local character = LocalPlayer and LocalPlayer.Character
-        local muzzleCF, originSource, tool = findMuzzleOrigin(character)
-        local origin = muzzleCF and muzzleCF.Position or cam.CFrame.Position
+        local muzzleCF, originSource, tool = findMuzzleOrigin(character, cam)
+        local origin = muzzleCF and muzzleCF.Position or (cam.CFrame.Position + cam.CFrame.LookVector * 1.2)
 
         local maxDist = math.max(1, self.Config.MaxDistance or 500)
         local params = RaycastParams.new()
         params.FilterType = Enum.RaycastFilterType.Exclude
         params.IgnoreWater = true
+        local filter = { cam }
         if character then
-            params.FilterDescendantsInstances = { character }
+            table.insert(filter, character)
         end
+        params.FilterDescendantsInstances = filter
 
         local direction
         if self.Config.DirectionMode == "Muzzle" and muzzleCF then
@@ -347,7 +389,7 @@ return function(Ryn)
         local rayColor = data.HitPlayer and cfg.HitPlayerColor
             or (data.HitInstance and cfg.HitWallColor or cfg.MissColor)
 
-        local o2d = projectPoint(cam, data.Origin)
+        local o2d = projectPoint(cam, data.Origin) or projectPoint(cam, data.Origin + data.Direction * 0.75)
         local e2d = projectPoint(cam, data.Endpoint)
         local n2d = data.HitInstance and projectPoint(cam, data.Endpoint + data.Normal * 4) or nil
 
@@ -489,6 +531,92 @@ return function(Ryn)
                 g.ricochetLine.Visible = false
             end
         end
+
+        -- Update active shot tracers
+        local now = os.clock()
+        for i = #WeaponVisuals._Tracers, 1, -1 do
+            local tr = WeaponVisuals._Tracers[i]
+            local age = now - tr.StartTime
+            local dur = tr.Duration
+            if age >= dur then
+                if tr.Line then
+                    pcall(function() tr.Line:Remove() end)
+                end
+                if tr.HitBox then
+                    pcall(function() tr.HitBox:Remove() end)
+                end
+                if tr.GuiLine then
+                    pcall(function() tr.GuiLine:Destroy() end)
+                end
+                table.remove(WeaponVisuals._Tracers, i)
+            else
+                local alpha = 1 - (age / dur)
+                local a2d = projectPoint(cam, tr.Origin) or projectPoint(cam, tr.Origin + tr.Direction * 0.75)
+                local b2d = projectPoint(cam, tr.Endpoint)
+                if WeaponVisuals._UseDrawing and tr.Line then
+                    if a2d and b2d then
+                        tr.Line.From = a2d
+                        tr.Line.To = b2d
+                        tr.Line.Color = tr.Color
+                        tr.Line.Transparency = alpha
+                        tr.Line.Visible = true
+                        if tr.HitBox then
+                            tr.HitBox.Position = b2d - Vector2.new(3, 3)
+                            tr.HitBox.Color = tr.Color
+                            tr.HitBox.Transparency = alpha
+                            tr.HitBox.Visible = true
+                        end
+                    else
+                        tr.Line.Visible = false
+                        if tr.HitBox then tr.HitBox.Visible = false end
+                    end
+                elseif tr.GuiLine then
+                    if a2d and b2d then
+                        setGuiLine(tr.GuiLine, a2d, b2d, tr.Color)
+                        tr.GuiLine.BackgroundTransparency = 1 - alpha
+                    else
+                        tr.GuiLine.Visible = false
+                    end
+                end
+            end
+        end
+    end
+
+    function WeaponVisuals:SpawnTracer(origin, endpoint, hitPlayer)
+        if self._Destroyed or not self.Config.ShowShotTracers then
+            return
+        end
+        ensureVisuals()
+        local delta = endpoint - origin
+        local dir = delta.Magnitude > 0.001 and delta.Unit or Vector3.new(0, 0, -1)
+        local col = hitPlayer and self.Config.HitPlayerColor or (self.Config.TracerColor or self.Config.OriginColor)
+        local entry = {
+            Origin = origin,
+            Endpoint = endpoint,
+            Direction = dir,
+            Color = col,
+            StartTime = os.clock(),
+            Duration = math.max(0.1, self.Config.TracerDuration or 0.75),
+        }
+        if self._UseDrawing then
+            entry.Line = newDrawing("Line", { Thickness = 2, Visible = false, Color = col })
+            entry.HitBox = newDrawing("Square", { Size = Vector2.new(6, 6), Filled = true, Visible = false, Color = col })
+        elseif self._Gui.container then
+            entry.GuiLine = create("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                BorderSizePixel = 0,
+                Size = UDim2.fromOffset(2, 2),
+                Visible = false,
+                ZIndex = 89,
+            }, self._Gui.container)
+        end
+        table.insert(self._Tracers, entry)
+        if #self._Tracers > 24 then
+            local oldest = table.remove(self._Tracers, 1)
+            if oldest.Line then pcall(function() oldest.Line:Remove() end) end
+            if oldest.HitBox then pcall(function() oldest.HitBox:Remove() end) end
+            if oldest.GuiLine then pcall(function() oldest.GuiLine:Destroy() end) end
+        end
     end
 
     function WeaponVisuals:Start()
@@ -497,6 +625,20 @@ return function(Ryn)
         end
         self._Running = true
         self._Conn = track(RunService.RenderStepped:Connect(onRenderStep))
+        if not self._InputConn then
+            self._InputConn = track(UserInputService.InputBegan:Connect(function(input, gp)
+                if gp then return end
+                if input.UserInputType == Enum.UserInputType.MouseButton1
+                    and WeaponVisuals.Config.Enabled
+                    and WeaponVisuals.Config.ShowShotTracers
+                then
+                    local data = WeaponVisuals:GetOriginAndEndpoint()
+                    if data then
+                        WeaponVisuals:SpawnTracer(data.Origin, data.Endpoint, data.HitPlayer ~= nil)
+                    end
+                end
+            end))
+        end
     end
 
     function WeaponVisuals:Stop()
@@ -516,6 +658,16 @@ return function(Ryn)
         end
         self:Stop()
         self._Destroyed = true
+        if self._InputConn then
+            pcall(function() self._InputConn:Disconnect() end)
+            self._InputConn = nil
+        end
+        for _, tr in ipairs(self._Tracers) do
+            if tr.Line then pcall(function() tr.Line:Remove() end) end
+            if tr.HitBox then pcall(function() tr.HitBox:Remove() end) end
+            if tr.GuiLine then pcall(function() tr.GuiLine:Destroy() end) end
+        end
+        table.clear(self._Tracers)
         if self._UseDrawing then
             for _, d in pairs(self._Drawings) do
                 pcall(function()
