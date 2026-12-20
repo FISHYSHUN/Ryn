@@ -5,9 +5,10 @@ A pixel-art, browser-tabbed Roblox Luau UI library designed for client-side exec
 ## Highlights
 
 - **Procedural 8x8 Pixel-Art Icons**: Built-in bitmap renderer draws crisp pixel icons (`Home`, `Combat`, `Visuals`, `Player`, `Settings`, `Config`, `Palette`, `Terminal`, `Shield`, etc.) with zero external `rbxassetid://` dependencies.
-- **Collapsible Pixel Sidebar & Resizable Window**: Compact collapsible left sidebar (`138px` / `42px` icon rail) with closable tabs (`x`), a `+` tab launcher, collapsible sections (`[-]` / `[+]`), responsive 1/2-column reflow, and a bottom-right pixel resize grip.
-- **Translucent Animated Pixel Gradient**: Translucent window body and dithered pixel-art background with live `Window:SetTransparency(alpha)` and `Delete` toggle keybind (`Window:SetToggleKey`).
-- **Sharp Pixel Bevels**: Double-bordered `0px`-radius pixel frames with built-in live theme switching (`RynDark`, `GameBoy`, `Cyberpunk`, `Crimson`).
+- **Icon-Only Left Pixel Tab Rail & Resizable Window**: Compact `44px` icon-only left rail with centered 8x8 pixel icons, hover tooltips, closable tabs (right-click or `x`), a `+` tab launcher, collapsible sections (`[-]` / `[+]`), responsive 1/2-column reflow, and a bottom-right pixel resize grip.
+- **128x128 Animated Pixel Forest & Whole-Window Transparency**: Default `RynForest` theme paired with a `128x128` `EditableImage` animated pixel-art twilight forest background (stars, mist, swaying pines, fireflies) and proportional whole-window transparency via `Window:SetTransparency(alpha)` + `Delete` toggle keybind (`Window:SetToggleKey`).
+- **Sharp Pixel Bevels**: Double-bordered `0px`-radius pixel frames with built-in live theme switching (`RynForest`, `RynDark`, `GameBoy`, `Cyberpunk`, `Crimson`).
+- **Game-Gated Feature Modules**: Core universal modules (`Aiming`, `WeaponVisuals`, `Visuals`, `Movement`, `Utility`) load everywhere, while game-specific modules like `Arsenal.lua` are gated by `GameId`/`PlaceId` in `GAME_MODULES`.
 - **Overlay Popups**: Dropdowns and HSV ColorPickers render in a top-level `OverlayLayer` so they never clip inside scrolling sections.
 - **Potassium Ready**: Uses `cloneref`, `gethui()`, `protectgui`, `getgenv().__RYN_INSTANCE` auto-cleanup on re-execute, and `writefile`/`readfile` JSON config persistence.
 
@@ -134,7 +135,7 @@ Ryn/
 | `Tab:Close()` / `Tab:Open()` | Closes or re-opens a browser tab dynamically. |
 | `Window:AddBookmark(cfg)` | Adds a compact pinned quick-action button in the nav strip (`Name`, `Icon`, `Tooltip`, `Callback`). |
 | `Window:Center()` | Centers the window inside the current viewport. |
-| `Window:SetTransparency(alpha)` | Adjusts window body, animated pixel background, and section translucency (`0..0.85`). |
+| `Window:SetTransparency(alpha)` | Proportionally scales transparency across the entire window, borders, controls, text, and 128x128 pixel background (`0..0.88`). |
 | `Window:SetToggleKey(keyCode)` | Changes the menu toggle keybind at runtime (default `Enum.KeyCode.Delete`). |
 | `Window:SetSize(w, h)` / `Window:ResetLayout()` | Resizes the window (`460x340`–`1100x800`) or resets default size, position, and transparency. |
 | `Tab:AddSubTab(cfg)` | Adds a sub-page pill below the breadcrumb bar (`ryn://tab/subtab`) with its own `AddSection`. |
@@ -158,7 +159,7 @@ Ryn/
 | `Ryn:CreateWatermark(cfg)` | Creates a live FPS/Ping pixel HUD bar (`Title`, `Visible`). |
 | `Ryn:CreateKeybindList(cfg)` | Creates a draggable active keybinds HUD overlay (`Title`, `Visible`, `:Update`, `:Refresh`, `:Destroy`). |
 | `Ryn:Dialog(cfg)` | Opens a modal overlay with backdrop dim, icon, `Title`, `Content`, `Buttons`, and `Escape` dismiss. |
-| `Ryn:SetTheme(name)` | Switches the active theme (`"RynDark"`, `"GameBoy"`, `"Cyberpunk"`, `"Crimson"`, or custom). |
+| `Ryn:SetTheme(name)` | Switches the active theme (`"RynForest"`, `"RynDark"`, `"GameBoy"`, `"Cyberpunk"`, `"Crimson"`, or custom). |
 | `Ryn:RegisterTheme(name, palette)` | Registers a custom color palette theme. |
 | `Ryn:ExportTheme(name)` | Exports a theme palette table. |
 | `Ryn:SaveConfig(folder, name)` | Saves `Ryn.Options` to JSON via executor filesystem APIs. |

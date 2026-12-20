@@ -1848,7 +1848,7 @@ return function(Ryn)
         local title = cfg.Title or "RYN"
         local winSize = cfg.Size or UDim2.fromOffset(660, 460)
         local toggleKey = cfg.ToggleKey or Enum.KeyCode.Delete
-        local baseTrans = math.clamp(tonumber(cfg.Transparency) or 0.35, 0, 0.85)
+        local baseTrans = math.clamp(tonumber(cfg.Transparency) or 0.25, 0, 0.88)
 
         local windowState = {
             transparency = baseTrans,
@@ -1874,13 +1874,52 @@ return function(Ryn)
             BodyClips = true,
         }, "OuterBorder", "InnerBorder", "WindowBg")
         winBody.ClipsDescendants = true
-        winBody.BackgroundTransparency = baseTrans
         Window.Frame = winOuter
 
-        -- Moving pixelated background gradient inside winBody (translucent so game world shows through)
+        -- Moving 128x128 pixelated forest background inside winBody
         local animBg = Internal.createAnimatedPixelBg and Internal.createAnimatedPixelBg(winBody, 22, 16, 10) or nil
-        if animBg and animBg.SetAlpha then
-            animBg:SetAlpha(math.clamp(baseTrans + 0.13, 0.1, 0.92))
+
+        -- Whole-window proportional transparency registry
+        local baseTransMap = setmetatable({}, { __mode = "k" })
+        local currentAlpha = baseTrans
+
+        local function registerBaseTrans(inst)
+            local entry = baseTransMap[inst]
+            if entry then return entry end
+            entry = {}
+            if inst:IsA("GuiObject") then
+                entry.bg = inst.BackgroundTransparency
+            end
+            if inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+                entry.img = inst.ImageTransparency
+            end
+            if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
+                entry.text = inst.TextTransparency
+            end
+            if inst:IsA("UIStroke") then
+                entry.stroke = inst.Transparency
+            end
+            baseTransMap[inst] = entry
+            return entry
+        end
+
+        local function applyAlphaToInst(inst, a)
+            if animBg and animBg.Frame and (inst == animBg.Frame or inst:IsDescendantOf(animBg.Frame)) then
+                return
+            end
+            local b = registerBaseTrans(inst)
+            if b.bg ~= nil and b.bg < 1 then
+                inst.BackgroundTransparency = b.bg + (1 - b.bg) * a
+            end
+            if b.img ~= nil then
+                inst.ImageTransparency = b.img + (1 - b.img) * a
+            end
+            if b.stroke ~= nil then
+                inst.Transparency = b.stroke + (1 - b.stroke) * a
+            end
+            if b.text ~= nil then
+                inst.TextTransparency = b.text + (1 - b.text) * (a * 0.45)
+            end
         end
 
         -- Top 2px pixel accent strip
@@ -1893,15 +1932,13 @@ return function(Ryn)
         applyPixelGradient(topAccent, 0, "Accent", "AccentAlt", 8)
 
         -- ====================================================================
-        -- LEFT PIXEL SIDEBAR (138px expanded / 42px collapsed rail)
+        -- ICON-ONLY LEFT PIXEL TAB RAIL (44px wide)
         -- ====================================================================
-        local sidebarCollapsed = false
-        local sidebarW = 138
+        local sidebarW = 44
 
         local sidebar = create("Frame", {
             Name = "Sidebar",
             BorderSizePixel = 0,
-            BackgroundTransparency = math.clamp(baseTrans * 0.8, 0, 0.85),
             Position = UDim2.fromOffset(0, 2),
             Size = UDim2.new(0, sidebarW, 1, -2),
             ZIndex = 12,
@@ -1917,46 +1954,12 @@ return function(Ryn)
         }, sidebar)
         bindTheme(sidebarDiv, { BackgroundColor3 = "InnerBorder" })
 
-        local sidebarHeader = create("Frame", {
-            Name = "SidebarHeader",
-            BackgroundTransparency = 1,
-            Size = UDim2.new(1, -1, 0, 28),
-            ZIndex = 13,
-        }, sidebar)
-        makeClampedDraggable(sidebarHeader, winOuter)
-
-        local sidebarTitle = create("TextLabel", {
-            BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(10, 0),
-            Size = UDim2.new(1, -36, 1, 0),
-            Font = PIXEL_FONT,
-            Text = title,
-            TextSize = 14,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            ZIndex = 13,
-        }, sidebarHeader)
-        bindTheme(sidebarTitle, { TextColor3 = "Accent" })
-
-        local collapseSideBtn = create("TextButton", {
-            Name = "CollapseSidebarBtn",
-            AutoButtonColor = false,
-            BorderSizePixel = 0,
-            Position = UDim2.new(1, -24, 0, 4),
-            Size = UDim2.fromOffset(20, 20),
-            Font = MONO_FONT,
-            Text = "«",
-            TextSize = 12,
-            ZIndex = 14,
-        }, sidebarHeader)
-        bindTheme(collapseSideBtn, { BackgroundColor3 = "ControlBg", TextColor3 = "TextMuted" })
-
         local tabScroll = create("ScrollingFrame", {
             Name = "SidebarTabs",
             BackgroundTransparency = 1,
             BorderSizePixel = 0,
-            Position = UDim2.fromOffset(0, 30),
-            Size = UDim2.new(1, -1, 1, -66),
+            Position = UDim2.fromOffset(0, 6),
+            Size = UDim2.new(1, -1, 1, -44),
             CanvasSize = UDim2.new(0, 0, 0, 0),
             AutomaticCanvasSize = Enum.AutomaticSize.Y,
             ScrollBarThickness = 2,
@@ -1972,23 +1975,24 @@ return function(Ryn)
         }, tabScroll)
 
         create("UIPadding", {
-            PaddingLeft = UDim.new(0, 6),
-            PaddingRight = UDim.new(0, 6),
+            PaddingLeft = UDim.new(0, 5),
+            PaddingRight = UDim.new(0, 4),
             PaddingTop = UDim.new(0, 4),
             PaddingBottom = UDim.new(0, 4),
         }, tabScroll)
 
-        -- Plus (+) Button at bottom of Sidebar to reopen closed tabs
+        -- Centered Plus (+) Button at bottom of Rail to reopen closed tabs
         local plusBtn = create("TextButton", {
             Name = "PlusTabBtn",
             AutoButtonColor = false,
             BorderSizePixel = 0,
-            Position = UDim2.new(0, 6, 1, -32),
-            Size = UDim2.new(1, -13, 0, 26),
+            Position = UDim2.new(0.5, -15, 1, -34),
+            Size = UDim2.fromOffset(30, 28),
             Text = "",
             ZIndex = 13,
         }, sidebar)
         bindTheme(plusBtn, { BackgroundColor3 = "ControlBg" })
+        attachTooltip(plusBtn, "Open Closed Tabs")
         local plusIconWrap = create("Frame", {
             BackgroundTransparency = 1,
             AnchorPoint = Vector2.new(0.5, 0.5),
@@ -2104,7 +2108,7 @@ return function(Ryn)
             })
         end)
 
-        -- Content Viewport (to the right of Sidebar)
+        -- Content Viewport (to the right of 44px icon rail)
         local contentArea = create("Frame", {
             Name = "ContentArea",
             BackgroundTransparency = 1,
@@ -2113,26 +2117,6 @@ return function(Ryn)
             ClipsDescendants = true,
             ZIndex = 11,
         }, winBody)
-
-        local function setSidebarCollapsed(collapsed)
-            sidebarCollapsed = collapsed == true
-            sidebarW = sidebarCollapsed and 42 or 138
-            sidebar.Size = UDim2.new(0, sidebarW, 1, -2)
-            contentArea.Position = UDim2.fromOffset(sidebarW, 2)
-            contentArea.Size = UDim2.new(1, -sidebarW, 1, -2)
-            sidebarTitle.Visible = not sidebarCollapsed
-            collapseSideBtn.Text = sidebarCollapsed and "»" or "«"
-            collapseSideBtn.Position = sidebarCollapsed and UDim2.fromOffset(11, 4) or UDim2.new(1, -24, 0, 4)
-            for _, t in ipairs(Window.Tabs) do
-                if t._RefreshSidebarMode then
-                    t._RefreshSidebarMode(sidebarCollapsed)
-                end
-            end
-        end
-
-        collapseSideBtn.MouseButton1Click:Connect(function()
-            setSidebarCollapsed(not sidebarCollapsed)
-        end)
 
         -- Bottom-Right 14x14 Pixel Resize Grip (ZIndex = 30)
         local resizeHandle = create("Frame", {
@@ -2161,24 +2145,14 @@ return function(Ryn)
         end
 
         function Window:SetTransparency(alpha)
-            local a = math.clamp(tonumber(alpha) or 0.35, 0, 0.85)
-            windowState.transparency = a
-            winBody.BackgroundTransparency = a
-            sidebar.BackgroundTransparency = math.clamp(a * 0.8, 0, 0.85)
+            currentAlpha = math.clamp(tonumber(alpha) or 0.25, 0, 0.88)
+            windowState.transparency = currentAlpha
             if animBg and animBg.SetAlpha then
-                animBg:SetAlpha(math.clamp(a + 0.13, 0.1, 0.92))
+                animBg:SetAlpha(currentAlpha)
             end
-            local bodyAlpha = math.clamp(a * 0.72, 0, 0.85)
-            local headAlpha = math.clamp(a * 0.43, 0, 0.85)
-            for _, b in ipairs(windowState.sectionBodies) do
-                if b and b.Parent then
-                    b.BackgroundTransparency = bodyAlpha
-                end
-            end
-            for _, h in ipairs(windowState.sectionHeads) do
-                if h and h.Parent then
-                    h.BackgroundTransparency = headAlpha
-                end
+            applyAlphaToInst(winOuter, currentAlpha)
+            for _, desc in ipairs(winOuter:GetDescendants()) do
+                applyAlphaToInst(desc, currentAlpha)
             end
         end
 
@@ -2220,9 +2194,19 @@ return function(Ryn)
         function Window:ResetLayout()
             self:SetSize(winSize.X.Offset, winSize.Y.Offset)
             self:Center()
-            self:SetTransparency(0.35)
-            setSidebarCollapsed(false)
+            self:SetTransparency(0.25)
         end
+
+        -- Hook DescendantAdded so dynamically created sections/controls inherit whole-window transparency
+        registerBaseTrans(winOuter)
+        for _, desc in ipairs(winOuter:GetDescendants()) do
+            registerBaseTrans(desc)
+        end
+        track(winOuter.DescendantAdded:Connect(function(desc)
+            registerBaseTrans(desc)
+            applyAlphaToInst(desc, currentAlpha)
+        end))
+        Window:SetTransparency(baseTrans)
 
         do
             local resizing = false
@@ -2265,7 +2249,7 @@ return function(Ryn)
         end
 
         -- ====================================================================
-        -- VERTICAL SIDEBAR TAB CREATION
+        -- ICON-ONLY RAIL TAB CREATION
         -- ====================================================================
 
         function Window:AddTab(tabCfg)
@@ -2289,19 +2273,17 @@ return function(Ryn)
                 OpenState = true,
             }
 
-            local closeExtra = closable and 16 or 0
-            local currentBadgeW = 0
-
             local tabBtn = create("TextButton", {
                 Name = "Tab_" .. tabName,
                 AutoButtonColor = false,
                 BorderSizePixel = 0,
                 LayoutOrder = #self.Tabs + 1,
-                Size = UDim2.new(1, 0, 0, 26),
+                Size = UDim2.fromOffset(34, 30),
                 Text = "",
                 ZIndex = 13,
             }, tabScroll)
             bindTheme(tabBtn, { BackgroundColor3 = "TabInactive" })
+            attachTooltip(tabBtn, closable and (tabName .. " (RMB: Close)") or tabName)
             local tabGrad = applyPixelGradient(tabBtn, 0, "TabActive", "WindowBg", 6)
             if tabGrad then
                 tabGrad.Enabled = false
@@ -2317,108 +2299,42 @@ return function(Ryn)
 
             local tabIconWrap = create("Frame", {
                 BackgroundTransparency = 1,
-                Position = UDim2.fromOffset(6, 5),
+                Position = UDim2.fromOffset(9, 7),
                 Size = UDim2.fromOffset(16, 16),
                 ZIndex = 14,
             }, tabBtn)
             renderPixelIcon(tabIconWrap, iconName, 2, "TextMuted")
 
-            local tabLbl = create("TextLabel", {
-                BackgroundTransparency = 1,
-                Position = UDim2.fromOffset(26, 0),
-                Size = UDim2.new(1, -(28 + closeExtra), 1, 0),
-                Font = PIXEL_FONT,
-                Text = tabName,
-                TextSize = 12,
-                TextTruncate = Enum.TextTruncate.AtEnd,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                ZIndex = 14,
-            }, tabBtn)
-            bindTheme(tabLbl, { TextColor3 = "TextMuted" })
-
-            -- Major #5: Pixel Badge on Sidebar Tab
-            local badgeFrame = create("Frame", {
-                Name = "Badge",
+            -- Subtle badge pip dot on icon-only rail
+            local badgePip = create("Frame", {
+                Name = "BadgePip",
                 BorderSizePixel = 0,
-                Position = UDim2.new(1, -(4 + closeExtra), 0.5, -6),
+                Position = UDim2.new(1, -3, 0, 3),
                 AnchorPoint = Vector2.new(1, 0),
-                Size = UDim2.fromOffset(18, 12),
+                Size = UDim2.fromOffset(6, 6),
                 Visible = false,
                 ZIndex = 15,
             }, tabBtn)
-            bindTheme(badgeFrame, { BackgroundColor3 = "Accent" })
+            bindTheme(badgePip, { BackgroundColor3 = "Accent" })
 
-            local badgeLbl = create("TextLabel", {
-                BackgroundTransparency = 1,
-                Size = UDim2.fromScale(1, 1),
-                Font = MONO_FONT,
-                Text = "",
-                TextSize = 9,
-                ZIndex = 16,
-            }, badgeFrame)
-            bindTheme(badgeLbl, { TextColor3 = "WindowBg" })
-
-            local tabCloseBtn = nil
             if closable then
-                tabCloseBtn = create("TextButton", {
-                    Name = "CloseTabBtn",
-                    AutoButtonColor = false,
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    Position = UDim2.new(1, -2, 0.5, -7),
-                    AnchorPoint = Vector2.new(1, 0),
-                    Size = UDim2.fromOffset(14, 14),
-                    Text = "",
-                    ZIndex = 15,
-                }, tabBtn)
-                local xIconWrap = create("Frame", {
-                    BackgroundTransparency = 1,
-                    Position = UDim2.fromOffset(3, 3),
-                    Size = UDim2.fromOffset(8, 8),
-                    ZIndex = 16,
-                }, tabCloseBtn)
-                renderPixelIcon(xIconWrap, "Close", 1, "TextMuted")
-                tabCloseBtn.MouseButton1Click:Connect(function()
+                tabBtn.MouseButton2Click:Connect(function()
                     Tab:Close()
                 end)
             end
 
-            local function refreshTabRowLayout()
-                local badgeExtra = (currentBadgeW > 0) and (currentBadgeW + 4) or 0
-                if sidebarCollapsed then
-                    tabIconWrap.Position = UDim2.fromOffset(7, 5)
-                    tabLbl.Visible = false
-                    badgeFrame.Visible = false
-                    if tabCloseBtn then tabCloseBtn.Visible = false end
-                else
-                    tabIconWrap.Position = UDim2.fromOffset(6, 5)
-                    tabLbl.Visible = true
-                    tabLbl.Size = UDim2.new(1, -(28 + badgeExtra + closeExtra), 1, 0)
-                    badgeFrame.Visible = currentBadgeW > 0
-                    badgeFrame.Position = UDim2.new(1, -(4 + closeExtra), 0.5, -6)
-                    if tabCloseBtn then tabCloseBtn.Visible = true end
-                end
-            end
-            Tab._RefreshSidebarMode = refreshTabRowLayout
-            refreshTabRowLayout()
-
             function Tab:SetBadge(text, colorKey)
                 if text == nil or text == "" then
-                    currentBadgeW = 0
+                    badgePip.Visible = false
                 else
-                    local str = tostring(text)
-                    currentBadgeW = math.max(16, #str * 6 + 6)
-                    badgeLbl.Text = str
-                    badgeFrame.Size = UDim2.fromOffset(currentBadgeW, 12)
-                    bindTheme(badgeFrame, { BackgroundColor3 = colorKey or "Accent" })
+                    badgePip.Visible = true
+                    bindTheme(badgePip, { BackgroundColor3 = colorKey or "Accent" })
                 end
-                refreshTabRowLayout()
             end
 
             function Tab:SetDisabled(bool)
                 self.Disabled = bool == true
                 tabBtn.Active = not self.Disabled
-                tabLbl.TextTransparency = self.Disabled and 0.55 or 0
                 if self.Disabled and Window.ActiveTab == self then
                     for _, other in ipairs(Window.Tabs) do
                         if other ~= self and other.OpenState and not other.Disabled then
@@ -2455,7 +2371,6 @@ return function(Ryn)
                     tabGrad.Enabled = active
                 end
                 bindTheme(tabBtn, { BackgroundColor3 = active and "TabActive" or "TabInactive" })
-                bindTheme(tabLbl, { TextColor3 = active and "Text" or "TextMuted" })
             end
 
             function Tab:Select()

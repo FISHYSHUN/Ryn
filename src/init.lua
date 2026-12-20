@@ -16,7 +16,7 @@ local Ryn = {
     Flags = {},
     Options = {},
     Themes = {},
-    ActiveTheme = "RynDark",
+    ActiveTheme = "RynForest",
     Windows = {},
     Icons = {},
     _Connections = {},
@@ -42,7 +42,15 @@ local MODULE_ORDER = {
     "src/Features/Visuals.lua",
     "src/Features/Movement.lua",
     "src/Features/Utility.lua",
-    "src/Features/Arsenal.lua",
+}
+
+local GAME_MODULES = {
+    {
+        Path = "src/Features/Arsenal.lua",
+        Name = "Arsenal",
+        GameIds = { [111958650] = true },
+        PlaceIds = { [286090429] = true },
+    },
 }
 
 local function defaultLocalLoader(path)
@@ -71,6 +79,19 @@ for _, modulePath in ipairs(MODULE_ORDER) do
         error("[Ryn] Module '" .. modulePath .. "' must return a factory function(Ryn)")
     end
     factory(Ryn)
+end
+
+local currentGameId = game and game.GameId or 0
+local currentPlaceId = game and game.PlaceId or 0
+for _, mod in ipairs(GAME_MODULES) do
+    if (mod.GameIds and mod.GameIds[currentGameId]) or (mod.PlaceIds and mod.PlaceIds[currentPlaceId]) then
+        Ryn.ActiveGame = mod.Name
+        local factory = loadModule(mod.Path)
+        if type(factory) ~= "function" then
+            error("[Ryn] Game module '" .. mod.Path .. "' must return a factory function(Ryn)")
+        end
+        factory(Ryn)
+    end
 end
 
 return Ryn

@@ -64,7 +64,15 @@ local MODULE_ORDER = {
     "src/Features/Visuals.lua",
     "src/Features/Movement.lua",
     "src/Features/Utility.lua",
-    "src/Features/Arsenal.lua",
+}
+
+local GAME_MODULES = {
+    {
+        Path = "src/Features/Arsenal.lua",
+        Name = "Arsenal",
+        GameIds = { [111958650] = true },
+        PlaceIds = { [286090429] = true },
+    },
 }
 
 local ModuleCache = {}

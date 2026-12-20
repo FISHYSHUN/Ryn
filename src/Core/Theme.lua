@@ -4,7 +4,30 @@
 ]]
 
 return function(Ryn)
+    Ryn.ActiveTheme = "RynForest"
     Ryn.Themes = {
+        RynForest = {
+            OuterBorder  = Color3.fromRGB(6, 11, 8),
+            InnerBorder  = Color3.fromRGB(42, 74, 52),
+            WindowBg     = Color3.fromRGB(12, 22, 16),
+            TopBar       = Color3.fromRGB(16, 29, 21),
+            TabBar       = Color3.fromRGB(10, 18, 13),
+            TabActive    = Color3.fromRGB(24, 44, 31),
+            TabInactive  = Color3.fromRGB(14, 25, 18),
+            SectionBg    = Color3.fromRGB(16, 29, 21),
+            SectionHead  = Color3.fromRGB(22, 40, 28),
+            ControlBg    = Color3.fromRGB(22, 39, 27),
+            ControlHover = Color3.fromRGB(32, 56, 40),
+            Accent       = Color3.fromRGB(92, 224, 138),
+            AccentAlt    = Color3.fromRGB(144, 238, 112),
+            AccentDark   = Color3.fromRGB(44, 128, 72),
+            GradientEnd  = Color3.fromRGB(30, 82, 50),
+            Text         = Color3.fromRGB(232, 248, 236),
+            TextMuted    = Color3.fromRGB(138, 174, 148),
+            Success      = Color3.fromRGB(92, 230, 140),
+            Warning      = Color3.fromRGB(245, 198, 86),
+            Danger       = Color3.fromRGB(238, 92, 102),
+        },
         RynDark = {
             OuterBorder  = Color3.fromRGB(10, 11, 16),
             InnerBorder  = Color3.fromRGB(48, 54, 74),
