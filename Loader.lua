@@ -77,13 +77,16 @@ local function failWithWarn(message)
     error(formatted, 2)
 end
 
+local CacheBuster = tostring(os.time())
+
 local function buildRawUrl(path)
     return string.format(
-        "https://raw.githubusercontent.com/%s/%s/%s/%s",
+        "https://raw.githubusercontent.com/%s/%s/%s/%s?t=%s",
         Config.RepoOwner,
         Config.RepoName,
         Config.Branch,
-        path
+        path,
+        CacheBuster
     )
 end
 
