@@ -1864,6 +1864,52 @@ return function(Ryn)
         }, titleBar)
         bindTheme(subLabel, { TextColor3 = "TextMuted" })
 
+        -- Right-aligned TitleBar cluster: Bookmarks + [ToggleKey] Toggle (8px spacing, left of Min/Close)
+        local titleRightHolder = create("Frame", {
+            Name = "TitleRightCluster",
+            BackgroundTransparency = 1,
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -58, 0.5, 0),
+            Size = UDim2.fromOffset(0, 20),
+            AutomaticSize = Enum.AutomaticSize.X,
+            ZIndex = 12,
+        }, titleBar)
+        create("UIListLayout", {
+            FillDirection = Enum.FillDirection.Horizontal,
+            HorizontalAlignment = Enum.HorizontalAlignment.Right,
+            VerticalAlignment = Enum.VerticalAlignment.Center,
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 8),
+        }, titleRightHolder)
+
+        local bookmarkHolder = create("Frame", {
+            Name = "Bookmarks",
+            BackgroundTransparency = 1,
+            LayoutOrder = 1,
+            Size = UDim2.fromOffset(0, 19),
+            AutomaticSize = Enum.AutomaticSize.X,
+            ZIndex = 12,
+        }, titleRightHolder)
+        create("UIListLayout", {
+            FillDirection = Enum.FillDirection.Horizontal,
+            HorizontalAlignment = Enum.HorizontalAlignment.Right,
+            VerticalAlignment = Enum.VerticalAlignment.Center,
+            Padding = UDim.new(0, 4),
+        }, bookmarkHolder)
+
+        local keyHintLabel = create("TextLabel", {
+            BackgroundTransparency = 1,
+            LayoutOrder = 2,
+            Size = UDim2.fromOffset(0, 20),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Font = MONO_FONT,
+            Text = "[" .. toggleKey.Name .. "] Toggle",
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            ZIndex = 12,
+        }, titleRightHolder)
+        bindTheme(keyHintLabel, { TextColor3 = "TextMuted" })
+
         -- Window Control Buttons (Minimize & Hide/Close)
         local btnMin = create("TextButton", {
             Name = "MinimizeBtn",
@@ -1928,76 +1974,12 @@ return function(Ryn)
             PaddingTop = UDim.new(0, 4),
         }, tabStrip)
 
-        -- Breadcrumb / Section Header Strip (26px) — non-interactive URL-style indicator + Bookmarks (NO search!)
-        local navStrip = create("Frame", {
-            Name = "SectionNavStrip",
-            BorderSizePixel = 0,
-            Position = UDim2.fromOffset(0, 64),
-            Size = UDim2.new(1, 0, 0, 26),
-            ZIndex = 11,
-        }, winBody)
-        bindTheme(navStrip, { BackgroundColor3 = "TabActive" })
-
-        local navDivider = create("Frame", {
-            BorderSizePixel = 0,
-            Position = UDim2.new(0, 0, 1, -1),
-            Size = UDim2.new(1, 0, 0, 1),
-            ZIndex = 12,
-        }, navStrip)
-        bindTheme(navDivider, { BackgroundColor3 = "InnerBorder" })
-
-        local navPathLabel = create("TextLabel", {
-            BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(12, 0),
-            Size = UDim2.new(1, -166, 1, -1),
-            Font = MONO_FONT,
-            Text = baseUrl .. "home",
-            TextSize = 12,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            ZIndex = 12,
-        }, navStrip)
-        bindTheme(navPathLabel, { TextColor3 = "TextMuted" })
-
-        local bookmarkHolder = create("Frame", {
-            Name = "Bookmarks",
-            BackgroundTransparency = 1,
-            AnchorPoint = Vector2.new(1, 0.5),
-            Position = UDim2.new(1, -158, 0.5, 0),
-            Size = UDim2.fromOffset(0, 19),
-            AutomaticSize = Enum.AutomaticSize.X,
-            ZIndex = 12,
-        }, navStrip)
-        create("UIListLayout", {
-            FillDirection = Enum.FillDirection.Horizontal,
-            HorizontalAlignment = Enum.HorizontalAlignment.Right,
-            VerticalAlignment = Enum.VerticalAlignment.Center,
-            Padding = UDim.new(0, 4),
-        }, bookmarkHolder)
-
-        bookmarkHolder:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-            local bw = bookmarkHolder.AbsoluteSize.X
-            navPathLabel.Size = UDim2.new(1, -(170 + bw), 1, -1)
-        end)
-
-        local keyHintLabel = create("TextLabel", {
-            BackgroundTransparency = 1,
-            Position = UDim2.new(1, -150, 0, 0),
-            Size = UDim2.new(0, 138, 1, -1),
-            Font = MONO_FONT,
-            Text = "[" .. toggleKey.Name .. "] Toggle",
-            TextSize = 11,
-            TextXAlignment = Enum.TextXAlignment.Right,
-            ZIndex = 12,
-        }, navStrip)
-        bindTheme(keyHintLabel, { TextColor3 = "TextMuted" })
-
-        -- Content Viewport
+        -- Content Viewport (starts directly at y = 64 below BrowserTabStrip)
         local contentArea = create("Frame", {
             Name = "ContentArea",
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(0, 90),
-            Size = UDim2.new(1, 0, 1, -90),
+            Position = UDim2.fromOffset(0, 64),
+            Size = UDim2.new(1, 0, 1, -64),
             ClipsDescendants = true,
             ZIndex = 11,
         }, winBody)
@@ -2032,15 +2014,15 @@ return function(Ryn)
             closeActivePopup()
             if Window.Minimized then
                 tabStrip.Visible = false
-                navStrip.Visible = false
                 contentArea.Visible = false
                 subLabel.Visible = false
+                titleRightHolder.Visible = false
                 tween(winOuter, 0.1, { Size = UDim2.fromOffset(pillWidth, 36) })
             else
                 tween(winOuter, 0.1, { Size = Window.FullSize })
                 subLabel.Visible = true
+                titleRightHolder.Visible = true
                 tabStrip.Visible = true
-                navStrip.Visible = true
                 contentArea.Visible = true
             end
         end)
@@ -2269,14 +2251,6 @@ return function(Ryn)
 
             local subTabBar = nil
 
-            local function updateBreadcrumb()
-                if Tab.ActiveSubTab then
-                    navPathLabel.Text = baseUrl .. slug .. "/" .. Tab.ActiveSubTab.Slug
-                else
-                    navPathLabel.Text = baseUrl .. slug
-                end
-            end
-
             local function setActive(active)
                 tabWrap.Visible = active
                 tabTopAccent.Visible = active
@@ -2285,9 +2259,6 @@ return function(Ryn)
                 end
                 bindTheme(tabBtn, { BackgroundColor3 = active and "TabActive" or "TabInactive" })
                 bindTheme(tabLbl, { TextColor3 = active and "Text" or "TextMuted" })
-                if active then
-                    updateBreadcrumb()
-                end
             end
 
             function Tab:Select()
@@ -2404,9 +2375,6 @@ return function(Ryn)
                     end
                     self:_SetActive(true)
                     Tab.ActiveSubTab = self
-                    if Window.ActiveTab == Tab then
-                        updateBreadcrumb()
-                    end
                 end
 
                 function SubTab:AddSection(secCfg)
