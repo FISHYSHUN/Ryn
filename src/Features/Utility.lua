@@ -42,6 +42,8 @@ return function(Ryn)
         -- 1. TriggerBot
         TriggerBotEnabled = false,
         TriggerBotDelay = 0.06,
+        ReactionDelayMs = 50,
+        HoldMode = false,
         TriggerBotTeamCheck = true,
         TriggerBotMaxDist = 1000,
 
@@ -49,7 +51,7 @@ return function(Ryn)
         HitboxEnabled = false,
         HitboxSize = 8,
         HitboxTransparency = 0.7,
-        HitboxPart = "HumanoidRootPart", -- "HumanoidRootPart" | "Head"
+        HitboxPart = "HumanoidRootPart", -- "HumanoidRootPart" | "Head" | "HeadHB" | "HitboxHead" | "HitboxBody"
         HitboxTeamCheck = true,
 
         -- 3. Rapid-Fire / Tool Cooldown Helper
@@ -80,6 +82,7 @@ return function(Ryn)
     local lastTriggerTime = 0
     local lastRapidTime = 0
     local mouse1Held = false
+    local triggerHolding = false
 
     local function resolvePlayer(target)
         if typeof(target) == "Instance" and target:IsA("Player") then
@@ -106,13 +109,47 @@ return function(Ryn)
         if not checkEnabled or not LocalPlayer or not player then
             return false
         end
+        if player.Neutral or LocalPlayer.Neutral then
+            return false
+        end
         if player.Team ~= nil and LocalPlayer.Team ~= nil then
             return player.Team == LocalPlayer.Team
         end
         return false
     end
 
+    local function findPlayerFromHit(inst)
+        local cur = inst
+        for _ = 1, 4 do
+            if not cur then break end
+            if cur:IsA("Model") then
+                local p = Players:GetPlayerFromCharacter(cur)
+                if p then return p, cur end
+            end
+            cur = cur.Parent
+        end
+        return nil, nil
+    end
+
     -- 1. TriggerBot fire helper
+    local function setTriggerHold(active)
+        if active and not triggerHolding then
+            triggerHolding = true
+            if typeof(mouse1press) == "function" then
+                pcall(mouse1press)
+            else
+                local char = LocalPlayer and LocalPlayer.Character
+                local tool = char and char:FindFirstChildOfClass("Tool")
+                if tool then pcall(function() tool:Activate() end) end
+            end
+        elseif not active and triggerHolding then
+            triggerHolding = false
+            if typeof(mouse1release) == "function" then
+                pcall(mouse1release)
+            end
+        end
+    end
+
     local function fireWeapon()
         if typeof(mouse1click) == "function" then
             pcall(mouse1click)
@@ -481,33 +518,49 @@ return function(Ryn)
 
         local now = os.clock()
 
-        -- 1. TriggerBot
-        if State.TriggerBotEnabled and (now - lastTriggerTime >= State.TriggerBotDelay) then
+        -- 1. TriggerBot (recognizes standard, RIVALS HitboxHead/HitboxBody, Arsenal HeadHB)
+        if State.TriggerBotEnabled then
             local cam = workspace.CurrentCamera
             local myChar = LocalPlayer and LocalPlayer.Character
+            local foundTarget = false
             if cam and myChar then
-                trigParams.FilterDescendantsInstances = { myChar }
+                local ignore = { myChar, cam }
+                local vm = workspace:FindFirstChild("ViewModels")
+                if vm then table.insert(ignore, vm) end
+                trigParams.FilterDescendantsInstances = ignore
                 local hit = workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * State.TriggerBotMaxDist, trigParams)
                 if hit and hit.Instance then
-                    local model = hit.Instance:FindFirstAncestorOfClass("Model")
-                    local targetPlayer = model and Players:GetPlayerFromCharacter(model)
+                    local targetPlayer, model = findPlayerFromHit(hit.Instance)
                     if targetPlayer and targetPlayer ~= LocalPlayer and not isTeammate(targetPlayer, State.TriggerBotTeamCheck) then
-                        local hum = model:FindFirstChildOfClass("Humanoid")
+                        local hum = model and model:FindFirstChildOfClass("Humanoid")
                         if hum and hum.Health > 0 then
-                            lastTriggerTime = now
-                            fireWeapon()
+                            foundTarget = true
                         end
                     end
                 end
             end
+
+            if State.HoldMode then
+                setTriggerHold(foundTarget)
+            else
+                if triggerHolding then setTriggerHold(false) end
+                local delaySec = math.max(0, (State.ReactionDelayMs or (State.TriggerBotDelay * 1000)) / 1000)
+                if foundTarget and (now - lastTriggerTime >= delaySec) then
+                    lastTriggerTime = now
+                    fireWeapon()
+                end
+            end
+        elseif triggerHolding then
+            setTriggerHold(false)
         end
 
-        -- 2. Hitbox Expander
+        -- 2. Hitbox Expander (supports HeadHB, HitboxHead, HitboxBody, HumanoidRootPart, Head)
         if State.HitboxEnabled then
             local targetSize = Vector3.new(State.HitboxSize, State.HitboxSize, State.HitboxSize)
             for _, p in ipairs(Players:GetPlayers()) do
                 if p ~= LocalPlayer and p.Character then
-                    local part = p.Character:FindFirstChild(State.HitboxPart)
+                    local part = p.Character:FindFirstChild(State.HitboxPart, true)
+                        or p.Character:FindFirstChild("HumanoidRootPart")
                     local hum = p.Character:FindFirstChildOfClass("Humanoid")
                     if part and part:IsA("BasePart") and hum and hum.Health > 0 and not isTeammate(p, State.HitboxTeamCheck) then
                         if not savedHitboxes[part] then
@@ -590,6 +643,9 @@ return function(Ryn)
         end
         table.clear(connections)
 
+        if triggerHolding then
+            setTriggerHold(false)
+        end
         restoreHitboxes()
         restoreToolCooldowns()
         restoreFPSBoost()

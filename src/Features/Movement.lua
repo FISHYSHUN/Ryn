@@ -38,6 +38,16 @@ return function(Ryn)
         WalkSpeedEnabled = false,
         WalkSpeed = 32,
 
+        -- CFrame Speed Strafe (bypasses WalkSpeed resets)
+        CFrameSpeedEnabled = false,
+        CFrameSpeed = 35,
+
+        -- Dash / Slide Boost
+        DashEnabled = false,
+        DashKey = Enum.KeyCode.Q,
+        DashPower = 85,
+        DashCooldown = 0.8,
+
         -- 2. JumpPower Override
         JumpPowerEnabled = false,
         JumpPower = 75,
@@ -90,6 +100,7 @@ return function(Ryn)
     local spinAngle = 0
     local jitterFlip = false
     local lastGhostUpdate = 0
+    local lastDashTime = 0
     local ghostPart = nil
 
     local function getCharParts()
@@ -180,6 +191,34 @@ return function(Ryn)
         g.Color = State.GhostColor
         g.Transparency = State.GhostTransparency
     end
+
+    function Movement:Dash()
+        local now = os.clock()
+        if now - lastDashTime < State.DashCooldown then return false end
+        local _, _, root = getCharParts()
+        local cam = workspace.CurrentCamera
+        if not root or not cam then return false end
+        lastDashTime = now
+        local look = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
+        if look.Magnitude < 0.01 then
+            look = root.CFrame.LookVector
+        end
+        look = look.Unit
+        root.AssemblyLinearVelocity = Vector3.new(
+            look.X * State.DashPower,
+            math.max(root.AssemblyLinearVelocity.Y, 12),
+            look.Z * State.DashPower
+        )
+        return true
+    end
+
+    -- Dash keybind listener
+    trackLocal(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if Ryn._Unloaded or gameProcessed or not State.DashEnabled then return end
+        if input.KeyCode == State.DashKey then
+            Movement:Dash()
+        end
+    end))
 
     -- 3. Infinite Jump
     trackLocal(UserInputService.JumpRequest:Connect(function()
@@ -286,21 +325,30 @@ return function(Ryn)
             root.AssemblyLinearVelocity = Vector3.zero
         end
 
-        -- 6. BunnyHop
+        -- 6. BunnyHop (preserves horizontal momentum)
         if State.BunnyHopEnabled and not State.FlyEnabled then
             if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
                 if hum.FloorMaterial ~= Enum.Material.Air then
                     hum:ChangeState(Enum.HumanoidStateType.Jumping)
                 end
                 local moveDir = hum.MoveDirection
+                local vel = root.AssemblyLinearVelocity
+                local horizSpeed = math.max(State.BunnyHopSpeed, Vector3.new(vel.X, 0, vel.Z).Magnitude)
                 if moveDir.Magnitude > 0 then
-                    local vel = root.AssemblyLinearVelocity
                     root.AssemblyLinearVelocity = Vector3.new(
-                        moveDir.X * State.BunnyHopSpeed,
+                        moveDir.X * horizSpeed,
                         vel.Y,
-                        moveDir.Z * State.BunnyHopSpeed
+                        moveDir.Z * horizSpeed
                     )
                 end
+            end
+        end
+
+        -- CFrame Speed Strafe
+        if State.CFrameSpeedEnabled and not State.FlyEnabled then
+            local moveDir = hum.MoveDirection
+            if moveDir.Magnitude > 0 then
+                root.CFrame = root.CFrame + (moveDir.Unit * State.CFrameSpeed * dt)
             end
         end
 

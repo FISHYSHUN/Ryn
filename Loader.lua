@@ -73,6 +73,12 @@ local GAME_MODULES = {
         GameIds = { [111958650] = true },
         PlaceIds = { [286090429] = true },
     },
+    {
+        Path = "src/Features/Rivals.lua",
+        Name = "Rivals",
+        GameIds = { [6035872082] = true },
+        PlaceIds = { [17625359962] = true },
+    },
 }
 
 local ModuleCache = {}

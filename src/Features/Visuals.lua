@@ -46,14 +46,21 @@ return function(Ryn)
 
         -- 1. 2D Box ESP
         BoxEnabled = false,
+        BoxStyle = "Corner", -- "Corner" | "Full"
         BoxColor = Color3.fromRGB(116, 179, 255),
         BoxFilled = false,
         BoxFillTransparency = 0.8,
         BoxThickness = 1,
 
-        -- 2. Name + Distance Tags
+        -- Visible Check Tint
+        VisibleCheck = false,
+        VisibleColor = Color3.fromRGB(90, 255, 140),
+        HiddenColor = Color3.fromRGB(255, 95, 95),
+
+        -- 2. Name + Distance + Weapon Tags
         NameEnabled = false,
         DistanceEnabled = false,
+        WeaponEnabled = false,
         ShowDisplayName = false,
         TextColor = Color3.fromRGB(240, 240, 245),
         TextSize = 13,
@@ -225,11 +232,15 @@ return function(Ryn)
             Player = player,
             UsingDrawing = HAS_DRAWING,
             Bones = {},
+            Corners = {},
         }
 
         if HAS_DRAWING then
             entry.Box = newDrawing("Square", { Visible = false, Filled = false, Thickness = 1 })
             entry.BoxFill = newDrawing("Square", { Visible = false, Filled = true })
+            for i = 1, 8 do
+                entry.Corners[i] = newDrawing("Line", { Visible = false, Thickness = 1.5 })
+            end
             entry.Name = newDrawing("Text", { Visible = false, Center = true, Outline = true, Size = 13 })
             entry.HealthBg = newDrawing("Square", { Visible = false, Filled = true, Color = Color3.new(0, 0, 0) })
             entry.HealthBar = newDrawing("Square", { Visible = false, Filled = true })
@@ -252,6 +263,9 @@ return function(Ryn)
             stroke.Parent = box
             entry.GuiBox = box
             entry.GuiBoxStroke = stroke
+            for i = 1, 8 do
+                entry.Corners[i] = makeGuiLine(player.Name .. "_Corner" .. i)
+            end
 
             local lbl = Instance.new("TextLabel")
             lbl.Name = player.Name .. "_Tag"
@@ -322,6 +336,9 @@ return function(Ryn)
             for _, b in ipairs(entry.Bones) do
                 if b then b.Visible = false end
             end
+            for _, c in ipairs(entry.Corners) do
+                if c then c.Visible = false end
+            end
         else
             if entry.GuiBox then entry.GuiBox.Visible = false end
             if entry.GuiTag then entry.GuiTag.Visible = false end
@@ -332,6 +349,9 @@ return function(Ryn)
             if entry.GuiOOF then entry.GuiOOF.Visible = false end
             for _, b in ipairs(entry.Bones) do
                 if b then b.Visible = false end
+            end
+            for _, c in ipairs(entry.Corners) do
+                if c then c.Visible = false end
             end
         end
         if entry.Highlight then
@@ -356,6 +376,9 @@ return function(Ryn)
             for _, b in ipairs(entry.Bones) do
                 safeRemoveDrawing(b)
             end
+            for _, c in ipairs(entry.Corners) do
+                safeRemoveDrawing(c)
+            end
         else
             if entry.GuiBox then entry.GuiBox:Destroy() end
             if entry.GuiTag then entry.GuiTag:Destroy() end
@@ -366,6 +389,9 @@ return function(Ryn)
             if entry.GuiOOF then entry.GuiOOF:Destroy() end
             for _, b in ipairs(entry.Bones) do
                 if b then b:Destroy() end
+            end
+            for _, c in ipairs(entry.Corners) do
+                if c then c:Destroy() end
             end
         end
         if entry.Highlight then
@@ -383,10 +409,43 @@ return function(Ryn)
         if not State.TeamCheck or not LocalPlayer then
             return false
         end
+        if player.Neutral or LocalPlayer.Neutral then
+            return false
+        end
         if player.Team ~= nil and LocalPlayer.Team ~= nil then
             return player.Team == LocalPlayer.Team
         end
         return false
+    end
+
+    local visRayParams = RaycastParams.new()
+    visRayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+    local function isCharacterVisible(cam, char, targetPart)
+        local ignore = { cam }
+        if LocalPlayer and LocalPlayer.Character then
+            table.insert(ignore, LocalPlayer.Character)
+        end
+        local vm = workspace:FindFirstChild("ViewModels")
+        if vm then
+            table.insert(ignore, vm)
+        end
+        visRayParams.FilterDescendantsInstances = ignore
+        local origin = cam.CFrame.Position
+        local dir = targetPart.Position - origin
+        local hit = workspace:Raycast(origin, dir, visRayParams)
+        if not hit then
+            return true
+        end
+        return hit.Instance:IsDescendantOf(char)
+    end
+
+    local function getEquippedWeaponName(char)
+        local tool = char:FindFirstChildOfClass("Tool")
+        if tool then
+            return tool.Name
+        end
+        return nil
     end
 
     local function restoreLighting()
@@ -476,11 +535,17 @@ return function(Ryn)
             return
         end
 
+        local isVis = true
+        if State.VisibleCheck then
+            isVis = isCharacterVisible(cam, char, head or root)
+        end
+        local activeBoxColor = State.VisibleCheck and (isVis and State.VisibleColor or State.HiddenColor) or State.BoxColor
+
         -- 7. Chams (Highlight)
         if entry.Highlight then
             if State.ChamsEnabled then
                 entry.Highlight.Adornee = char
-                entry.Highlight.FillColor = State.ChamsFillColor
+                entry.Highlight.FillColor = State.VisibleCheck and activeBoxColor or State.ChamsFillColor
                 entry.Highlight.OutlineColor = State.ChamsOutlineColor
                 entry.Highlight.FillTransparency = State.ChamsFillTransparency
                 entry.Highlight.OutlineTransparency = State.ChamsOutlineTransparency
@@ -547,6 +612,9 @@ return function(Ryn)
             for _, b in ipairs(entry.Bones) do
                 if b then b.Visible = false end
             end
+            for _, c in ipairs(entry.Corners) do
+                if c then c.Visible = false end
+            end
             return
         end
 
@@ -560,19 +628,47 @@ return function(Ryn)
         local boxX = rootScreen.X - boxW * 0.5
         local boxY = topPos.Y
 
-        -- 1. 2D Box ESP
+        -- 1. 2D Box ESP (Full or Corner brackets)
+        local useCorner = State.BoxStyle == "Corner"
+        local cornerLen = math.max(4, math.min(boxW, boxH) * 0.28)
+        local cornerSegs = {
+            { Vector2.new(boxX, boxY), Vector2.new(boxX + cornerLen, boxY) },
+            { Vector2.new(boxX, boxY), Vector2.new(boxX, boxY + cornerLen) },
+            { Vector2.new(boxX + boxW, boxY), Vector2.new(boxX + boxW - cornerLen, boxY) },
+            { Vector2.new(boxX + boxW, boxY), Vector2.new(boxX + boxW, boxY + cornerLen) },
+            { Vector2.new(boxX, boxY + boxH), Vector2.new(boxX + cornerLen, boxY + boxH) },
+            { Vector2.new(boxX, boxY + boxH), Vector2.new(boxX, boxY + boxH - cornerLen) },
+            { Vector2.new(boxX + boxW, boxY + boxH), Vector2.new(boxX + boxW - cornerLen, boxY + boxH) },
+            { Vector2.new(boxX + boxW, boxY + boxH), Vector2.new(boxX + boxW, boxY + boxH - cornerLen) },
+        }
+
         if entry.UsingDrawing then
             if State.BoxEnabled then
-                entry.Box.Position = Vector2.new(boxX, boxY)
-                entry.Box.Size = Vector2.new(boxW, boxH)
-                entry.Box.Color = State.BoxColor
-                entry.Box.Thickness = State.BoxThickness
-                entry.Box.Visible = true
+                if useCorner then
+                    entry.Box.Visible = false
+                    for i = 1, 8 do
+                        local ln = entry.Corners[i]
+                        ln.From = cornerSegs[i][1]
+                        ln.To = cornerSegs[i][2]
+                        ln.Color = activeBoxColor
+                        ln.Thickness = State.BoxThickness
+                        ln.Visible = true
+                    end
+                else
+                    for i = 1, 8 do
+                        entry.Corners[i].Visible = false
+                    end
+                    entry.Box.Position = Vector2.new(boxX, boxY)
+                    entry.Box.Size = Vector2.new(boxW, boxH)
+                    entry.Box.Color = activeBoxColor
+                    entry.Box.Thickness = State.BoxThickness
+                    entry.Box.Visible = true
+                end
 
                 if State.BoxFilled then
                     entry.BoxFill.Position = Vector2.new(boxX, boxY)
                     entry.BoxFill.Size = Vector2.new(boxW, boxH)
-                    entry.BoxFill.Color = State.BoxColor
+                    entry.BoxFill.Color = activeBoxColor
                     entry.BoxFill.Transparency = 1 - State.BoxFillTransparency
                     entry.BoxFill.Visible = true
                 else
@@ -581,29 +677,51 @@ return function(Ryn)
             else
                 entry.Box.Visible = false
                 entry.BoxFill.Visible = false
+                for i = 1, 8 do
+                    entry.Corners[i].Visible = false
+                end
             end
         else
             if State.BoxEnabled then
-                entry.GuiBox.Position = UDim2.fromOffset(boxX, boxY)
-                entry.GuiBox.Size = UDim2.fromOffset(boxW, boxH)
-                entry.GuiBoxStroke.Color = State.BoxColor
-                entry.GuiBoxStroke.Thickness = State.BoxThickness
-                entry.GuiBox.BackgroundColor3 = State.BoxColor
-                entry.GuiBox.BackgroundTransparency = State.BoxFilled and State.BoxFillTransparency or 1
-                entry.GuiBox.Visible = true
+                if useCorner then
+                    entry.GuiBox.Visible = false
+                    for i = 1, 8 do
+                        setLineGui(entry.Corners[i], cornerSegs[i][1], cornerSegs[i][2], activeBoxColor, State.BoxThickness, true)
+                    end
+                else
+                    for i = 1, 8 do
+                        entry.Corners[i].Visible = false
+                    end
+                    entry.GuiBox.Position = UDim2.fromOffset(boxX, boxY)
+                    entry.GuiBox.Size = UDim2.fromOffset(boxW, boxH)
+                    entry.GuiBoxStroke.Color = activeBoxColor
+                    entry.GuiBoxStroke.Thickness = State.BoxThickness
+                    entry.GuiBox.BackgroundColor3 = activeBoxColor
+                    entry.GuiBox.BackgroundTransparency = State.BoxFilled and State.BoxFillTransparency or 1
+                    entry.GuiBox.Visible = true
+                end
             else
                 entry.GuiBox.Visible = false
+                for i = 1, 8 do
+                    entry.Corners[i].Visible = false
+                end
             end
         end
 
-        -- 2. Name + Distance Tags
-        if State.NameEnabled or State.DistanceEnabled then
+        -- 2. Name + Distance + Weapon Tags
+        if State.NameEnabled or State.DistanceEnabled or State.WeaponEnabled then
             local parts = {}
             if State.NameEnabled then
                 table.insert(parts, State.ShowDisplayName and player.DisplayName or player.Name)
             end
             if State.DistanceEnabled then
                 table.insert(parts, string.format("[%dm]", math.floor(dist + 0.5)))
+            end
+            if State.WeaponEnabled then
+                local wName = getEquippedWeaponName(char)
+                if wName then
+                    table.insert(parts, "(" .. wName .. ")")
+                end
             end
             local text = table.concat(parts, " ")
             if entry.UsingDrawing then

@@ -5,10 +5,10 @@ A pixel-art, browser-tabbed Roblox Luau UI library designed for client-side exec
 ## Highlights
 
 - **Procedural 8x8 Pixel-Art Icons**: Built-in bitmap renderer draws crisp pixel icons (`Home`, `Combat`, `Visuals`, `Player`, `Settings`, `Config`, `Palette`, `Terminal`, `Shield`, etc.) with zero external `rbxassetid://` dependencies.
-- **Icon-Only Left Pixel Tab Rail & Resizable Window**: Compact `44px` icon-only left rail with centered 8x8 pixel icons, hover tooltips, closable tabs (right-click or `x`), a `+` tab launcher, collapsible sections (`[-]` / `[+]`), responsive 1/2-column reflow, and a bottom-right pixel resize grip.
+- **Icon-Only Left Pixel Tab Rail & Studio Palette Bar**: Compact `44px` icon-only left rail with centered 8x8 pixel icons, hover tooltips, closable tabs, a `+` tab launcher, plus a `22px` Pixilart-inspired Studio Header Bar with quick theme palette swatches (`RynForest`, `RynDark`, `GameBoy`, `Cyberpunk`, `Crimson`) and live opacity readout.
 - **128x128 Animated Pixel Forest & Whole-Window Transparency**: Default `RynForest` theme paired with a `128x128` `EditableImage` animated pixel-art twilight forest background (stars, mist, swaying pines, fireflies) and proportional whole-window transparency via `Window:SetTransparency(alpha)` + `Delete` toggle keybind (`Window:SetToggleKey`).
 - **Sharp Pixel Bevels**: Double-bordered `0px`-radius pixel frames with built-in live theme switching (`RynForest`, `RynDark`, `GameBoy`, `Cyberpunk`, `Crimson`).
-- **Game-Gated Feature Modules**: Core universal modules (`Aiming`, `WeaponVisuals`, `Visuals`, `Movement`, `Utility`) load everywhere, while game-specific modules like `Arsenal.lua` are gated by `GameId`/`PlaceId` in `GAME_MODULES`.
+- **Game-Gated Feature Modules**: Core universal modules (`Aiming`, `WeaponVisuals`, `Visuals`, `Movement`, `Utility`) load everywhere, while game-specific modules (`Arsenal.lua`, `Rivals.lua`) are gated by `GameId`/`PlaceId` in `GAME_MODULES`.
 - **Overlay Popups**: Dropdowns and HSV ColorPickers render in a top-level `OverlayLayer` so they never clip inside scrolling sections.
 - **Potassium Ready**: Uses `cloneref`, `gethui()`, `protectgui`, `getgenv().__RYN_INSTANCE` auto-cleanup on re-execute, and `writefile`/`readfile` JSON config persistence.
 
@@ -112,7 +112,8 @@ Ryn/
         ├── Visuals.lua         # Ryn.Visuals (Box/Name/Health/Tracers/Skeleton/Chams/OOF/World)
         ├── Movement.lua        # Ryn.Movement (WalkSpeed/Jump/Fly/Noclip/BHop/ClickTP/Spin/AntiVoid)
         ├── Utility.lua         # Ryn.Utility (TriggerBot/Hitbox/RapidFire/Spectate/TP/AFK/Hop/FPS)
-        └── Arsenal.lua         # Ryn.Arsenal (Weapon Value mods + State InfiniteAmmo/ThirdPerson + RestoreAll)
+        ├── Arsenal.lua         # Ryn.Arsenal (Game-gated: Weapon Value mods + State InfiniteAmmo/ThirdPerson)
+        └── Rivals.lua          # Ryn.Rivals (Game-gated: ItemLibrary NoSpread/NoRecoil/RapidFire/Pierce/FlatProj)
 ```
 
 ## Potassium Setup
@@ -173,5 +174,6 @@ Ryn/
 | `Ryn.Visuals` | 10 ESP & world features (`BoxEnabled`, `NameEnabled`, `HealthBarEnabled`, `TracerEnabled`, `SkeletonEnabled`, `ChamsEnabled`, `OOFArrowsEnabled`, `FullbrightEnabled`, etc.). |
 | `Ryn.Movement` | 10 movement features (`WalkSpeedEnabled`, `JumpPowerEnabled`, `InfiniteJumpEnabled`, `FlyEnabled`, `NoclipEnabled`, `BunnyHopEnabled`, `ClickTPEnabled`, `SpinBotEnabled`, `AntiVoidEnabled`, `GhostMarkerEnabled`). |
 | `Ryn.Utility` | 10 utility features (`TriggerBotEnabled`, `HitboxEnabled`, `RapidFireEnabled`, `Spectate`, `TeleportTo`, `AntiAFKEnabled`, `ServerHop`, `Rejoin`, `SetFPSBoost`, `SetLogCallback`). |
-| `Ryn.Arsenal` | Arsenal weapon & state mods (`NoSpread`, `NoRecoil`, `RapidFire`, `FullAuto`, `InstantReload`, `InstantEquip`, `MultiBullet`, `MaxRange`, `NoSlowdown`, `InfiniteAmmo`, `ThirdPerson`, `BulletType`, `VisualBulletType`, `VisualBulletSpeed`, `RestoreAll`). |
+| `Ryn.Arsenal` | Game-gated Arsenal weapon & state mods (`NoSpread`, `NoRecoil`, `RapidFire`, `FullAuto`, `InstantReload`, `InstantEquip`, `MultiBullet`, `MaxRange`, `NoSlowdown`, `InfiniteAmmo`, `ThirdPerson`, `BulletType`, `VisualBulletType`, `VisualBulletSpeed`, `RestoreAll`). |
+| `Ryn.Rivals` | Game-gated RIVALS `ItemLibrary` mods (`NoSpread`, `NoRecoil`, `RapidFire`, `MultiPellet`, `PierceAndBounce`, `FlatProjectiles`, `InstantADS`, `NoSlowdown`, `RestoreAll`). |
 | `Ryn:Unload()` | Disconnects all tracked listeners and destroys the GUI. |

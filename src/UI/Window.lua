@@ -2108,12 +2108,96 @@ return function(Ryn)
             })
         end)
 
-        -- Content Viewport (to the right of 44px icon rail)
+        -- Sleek 22px Studio Header Bar at top of right content pane
+        local studioHeader = create("Frame", {
+            Name = "StudioHeader",
+            BorderSizePixel = 0,
+            BackgroundTransparency = 0.2,
+            Position = UDim2.fromOffset(sidebarW, 2),
+            Size = UDim2.new(1, -sidebarW, 0, 22),
+            ZIndex = 12,
+        }, winBody)
+        bindTheme(studioHeader, { BackgroundColor3 = "TopBar" })
+        makeClampedDraggable(studioHeader, winOuter)
+
+        local studioDiv = create("Frame", {
+            BorderSizePixel = 0,
+            Position = UDim2.new(0, 0, 1, -1),
+            Size = UDim2.new(1, 0, 0, 1),
+            ZIndex = 13,
+        }, studioHeader)
+        bindTheme(studioDiv, { BackgroundColor3 = "InnerBorder" })
+
+        local studioTitleLbl = create("TextLabel", {
+            Name = "StudioPath",
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(10, 0),
+            Size = UDim2.new(1, -140, 1, -1),
+            Font = MONO_FONT,
+            Text = "STUDIO // HOME",
+            TextSize = 11,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 13,
+        }, studioHeader)
+        bindTheme(studioTitleLbl, { TextColor3 = "Text" })
+
+        -- Quick Theme Palette Swatches (Pixilart-style palette dock)
+        local paletteHolder = create("Frame", {
+            Name = "PaletteDock",
+            BackgroundTransparency = 1,
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -48, 0.5, -1),
+            Size = UDim2.fromOffset(70, 10),
+            ZIndex = 13,
+        }, studioHeader)
+        create("UIListLayout", {
+            FillDirection = Enum.FillDirection.Horizontal,
+            HorizontalAlignment = Enum.HorizontalAlignment.Right,
+            VerticalAlignment = Enum.VerticalAlignment.Center,
+            Padding = UDim.new(0, 4),
+        }, paletteHolder)
+
+        for _, tName in ipairs({ "RynForest", "RynDark", "GameBoy", "Cyberpunk", "Crimson" }) do
+            local tPalette = Ryn.Themes and Ryn.Themes[tName]
+            local swatchCol = (tPalette and tPalette.Accent) or Color3.fromRGB(92, 224, 138)
+            local swBtn = create("TextButton", {
+                Name = "Swatch_" .. tName,
+                AutoButtonColor = false,
+                BorderSizePixel = 1,
+                BorderColor3 = Color3.fromRGB(10, 11, 16),
+                BackgroundColor3 = swatchCol,
+                Size = UDim2.fromOffset(10, 10),
+                Text = "",
+                ZIndex = 14,
+            }, paletteHolder)
+            attachTooltip(swBtn, "Theme: " .. tName)
+            swBtn.MouseButton1Click:Connect(function()
+                if Ryn.SetTheme then
+                    Ryn:SetTheme(tName)
+                end
+            end)
+        end
+
+        local opacityLbl = create("TextLabel", {
+            Name = "OpacityReadout",
+            BackgroundTransparency = 1,
+            Position = UDim2.new(1, -44, 0, 0),
+            Size = UDim2.fromOffset(36, 21),
+            Font = MONO_FONT,
+            Text = tostring(math.floor((1 - baseTrans) * 100 + 0.5)) .. "%",
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            ZIndex = 13,
+        }, studioHeader)
+        bindTheme(opacityLbl, { TextColor3 = "TextMuted" })
+
+        -- Content Viewport (below 22px Studio Header Bar, to the right of 44px icon rail)
         local contentArea = create("Frame", {
             Name = "ContentArea",
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(sidebarW, 2),
-            Size = UDim2.new(1, -sidebarW, 1, -2),
+            Position = UDim2.fromOffset(sidebarW, 24),
+            Size = UDim2.new(1, -sidebarW, 1, -24),
             ClipsDescendants = true,
             ZIndex = 11,
         }, winBody)
@@ -2147,6 +2231,9 @@ return function(Ryn)
         function Window:SetTransparency(alpha)
             currentAlpha = math.clamp(tonumber(alpha) or 0.25, 0, 0.88)
             windowState.transparency = currentAlpha
+            if opacityLbl then
+                opacityLbl.Text = tostring(math.floor((1 - currentAlpha) * 100 + 0.5)) .. "%"
+            end
             if animBg and animBg.SetAlpha then
                 animBg:SetAlpha(currentAlpha)
             end
@@ -2364,6 +2451,14 @@ return function(Ryn)
 
             local subTabBar = nil
 
+            local function updateStudioTitle()
+                if Tab.ActiveSubTab then
+                    studioTitleLbl.Text = "STUDIO // " .. string.upper(Tab.Name) .. " / " .. string.upper(Tab.ActiveSubTab.Name)
+                else
+                    studioTitleLbl.Text = "STUDIO // " .. string.upper(Tab.Name)
+                end
+            end
+
             local function setActive(active)
                 tabWrap.Visible = active
                 tabLeftAccent.Visible = active
@@ -2371,6 +2466,9 @@ return function(Ryn)
                     tabGrad.Enabled = active
                 end
                 bindTheme(tabBtn, { BackgroundColor3 = active and "TabActive" or "TabInactive" })
+                if active then
+                    updateStudioTitle()
+                end
             end
 
             function Tab:Select()
@@ -2516,6 +2614,9 @@ return function(Ryn)
                     end
                     self:_SetActive(true)
                     Tab.ActiveSubTab = self
+                    if Window.ActiveTab == Tab then
+                        updateStudioTitle()
+                    end
                 end
 
                 function SubTab:AddSection(secCfg)

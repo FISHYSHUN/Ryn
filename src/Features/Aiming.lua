@@ -1,7 +1,8 @@
 --[[
     Ryn UI Library - Aiming Feature Module
     Attaches Ryn.Aiming with Camera, Mouse, Silent, Flick, and Bezier styles,
-    projectile/gravity prediction, visibility/team/forcefield filtering,
+    RIVALS/Arsenal/R15/R6 hitbox resolution, auto-ballistics (ItemLibrary / Weapons),
+    exponential frame-independent smoothing, snapline, optional SilentHook,
     and Drawing API + ScreenGui fallback FOV circle rendering.
 ]]
 
@@ -24,14 +25,20 @@ return function(Ryn)
             FOV = 140,
             ShowFOV = true,
             FOVColor = Color3.fromRGB(130, 175, 255),
+            ShowSnapline = false,
+            SnaplineColor = Color3.fromRGB(255, 95, 115),
             Smoothness = 0.25,
+            AimOffsetX = 0,
+            AimOffsetY = 0,
             Prediction = 0.13,
             ProjectileSpeed = 0,
             GravityDrop = 0,
+            AutoBallistics = true,
             TeamCheck = true,
             WallCheck = true,
             ForceFieldCheck = true,
             StickyTarget = false,
+            SilentHook = false,
             Key = Enum.UserInputType.MouseButton2,
         },
         _State = {
@@ -48,7 +55,7 @@ return function(Ryn)
         _Conn = nil,
         _StickyPlayer = nil,
         _FlickState = {
-            phase = "idle", -- "idle" | "snapped" | "cooldown"
+            phase = "idle",
             savedCFrame = nil,
             timer = 0,
         },
@@ -61,9 +68,28 @@ return function(Ryn)
         _FOVDrawing = nil,
         _FOVGuiFrame = nil,
         _FOVGuiStroke = nil,
+        _SnapDrawing = nil,
+        _SnapGuiLine = nil,
+        _HookInstalled = false,
+        _OrigNamecall = nil,
+        _CachedItemLibrary = nil,
+        _ItemLibChecked = false,
     }
 
-    local BODY_PARTS = { "Head", "UpperTorso", "Torso", "HumanoidRootPart" }
+    local HEAD_PARTS = { "Head", "HitboxHead", "PhysicalHitboxHead", "HeadHB" }
+    local TORSO_PARTS = { "UpperTorso", "Torso", "HitboxBody", "Hitbox", "HumanoidRootPart" }
+    local ROOT_PARTS = { "HumanoidRootPart", "HitboxBody", "Hitbox", "Torso", "UpperTorso" }
+    local ALL_PARTS = {
+        "Head",
+        "HitboxHead",
+        "PhysicalHitboxHead",
+        "HeadHB",
+        "UpperTorso",
+        "Torso",
+        "HitboxBody",
+        "Hitbox",
+        "HumanoidRootPart",
+    }
 
     local function getCamera()
         return workspace.CurrentCamera
@@ -100,8 +126,11 @@ return function(Ryn)
         if not player or player == LocalPlayer then
             return nil, nil
         end
-        if Aiming.Config.TeamCheck and LocalPlayer and player.Team ~= nil and player.Team == LocalPlayer.Team then
-            return nil, nil
+        -- Safe FFA/Duel team check: if either Team is nil, never filter as teammate
+        if Aiming.Config.TeamCheck and LocalPlayer and LocalPlayer.Team ~= nil and player.Team ~= nil then
+            if player.Team == LocalPlayer.Team then
+                return nil, nil
+            end
         end
         local character = player.Character
         if not character then
@@ -117,12 +146,22 @@ return function(Ryn)
         return character, humanoid
     end
 
+    local function findFirstBasePart(character, names)
+        for _, partName in ipairs(names) do
+            local p = character:FindFirstChild(partName)
+            if p and p:IsA("BasePart") then
+                return p
+            end
+        end
+        return nil
+    end
+
     local function resolveTargetPart(character, cam)
         local setting = Aiming.Config.TargetPart
         if setting == "Nearest" then
             local mousePos = getMouseLocation()
             local bestPart, bestDist = nil, math.huge
-            for _, partName in ipairs(BODY_PARTS) do
+            for _, partName in ipairs(ALL_PARTS) do
                 local p = character:FindFirstChild(partName)
                 if p and p:IsA("BasePart") then
                     local screenPos, onScreen = cam:WorldToViewportPoint(p.Position)
@@ -135,17 +174,117 @@ return function(Ryn)
                     end
                 end
             end
-            return bestPart or character:FindFirstChild("HumanoidRootPart")
+            return bestPart or findFirstBasePart(character, ROOT_PARTS)
+        end
+
+        if setting == "Head" then
+            return findFirstBasePart(character, HEAD_PARTS)
+                or findFirstBasePart(character, TORSO_PARTS)
+        elseif setting == "UpperTorso" then
+            return findFirstBasePart(character, TORSO_PARTS)
+                or findFirstBasePart(character, HEAD_PARTS)
+        elseif setting == "HumanoidRootPart" then
+            return findFirstBasePart(character, ROOT_PARTS)
+                or findFirstBasePart(character, HEAD_PARTS)
         end
 
         local direct = character:FindFirstChild(setting)
         if direct and direct:IsA("BasePart") then
             return direct
         end
-        if setting == "UpperTorso" then
-            return character:FindFirstChild("Torso") or character:FindFirstChild("HumanoidRootPart")
+        return findFirstBasePart(character, ROOT_PARTS) or findFirstBasePart(character, HEAD_PARTS)
+    end
+
+    local function getEquippedWeaponName()
+        local character = LocalPlayer and LocalPlayer.Character
+        if character then
+            local tool = character:FindFirstChildOfClass("Tool")
+            if tool then
+                return tool.Name
+            end
         end
-        return character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("Head")
+        local viewModels = workspace:FindFirstChild("ViewModels")
+        if viewModels then
+            local fp = viewModels:FindFirstChild("FirstPerson")
+            if fp then
+                for _, child in ipairs(fp:GetChildren()) do
+                    if child:IsA("Model") or child:IsA("Tool") then
+                        return child.Name
+                    end
+                end
+            end
+        end
+        return nil
+    end
+
+    local function detectBallistics()
+        local speed = Aiming.Config.ProjectileSpeed or 0
+        local gravity = Aiming.Config.GravityDrop or 0
+        if not Aiming.Config.AutoBallistics then
+            return speed, gravity
+        end
+        if speed > 0 and gravity > 0 then
+            return speed, gravity
+        end
+
+        local weaponName = getEquippedWeaponName()
+        if not weaponName then
+            return speed, gravity
+        end
+
+        -- Try RIVALS ItemLibrary
+        if not Aiming._ItemLibChecked then
+            Aiming._ItemLibChecked = true
+            local rs = game:FindFirstChildOfClass("ReplicatedStorage")
+            local mods = rs and rs:FindFirstChild("Modules")
+            local libMod = mods and mods:FindFirstChild("ItemLibrary")
+            if libMod then
+                local ok, lib = pcall(require, libMod)
+                if ok and type(lib) == "table" then
+                    Aiming._CachedItemLibrary = lib
+                end
+            end
+        end
+
+        local itemLib = Aiming._CachedItemLibrary
+        if itemLib and type(itemLib.Items) == "table" then
+            local item = itemLib.Items[weaponName]
+            if not item then
+                for k, v in pairs(itemLib.Items) do
+                    if type(k) == "string" and weaponName:lower():find(k:lower(), 1, true) then
+                        item = v
+                        break
+                    end
+                end
+            end
+            if type(item) == "table" then
+                if speed <= 0 and type(item.ProjectileSpeed) == "number" and item.ProjectileSpeed > 0 then
+                    speed = item.ProjectileSpeed
+                end
+                if gravity <= 0 and type(item.ProjectileGravity) == "number" and item.ProjectileGravity > 0 then
+                    gravity = item.ProjectileGravity
+                end
+            end
+        end
+
+        -- Try Arsenal ReplicatedStorage.Weapons
+        if speed <= 0 then
+            local rs = game:FindFirstChildOfClass("ReplicatedStorage")
+            local weapons = rs and rs:FindFirstChild("Weapons")
+            local wepFolder = weapons and weapons:FindFirstChild(weaponName)
+            if wepFolder then
+                local spdVal = wepFolder:FindFirstChild("ProjectileSpeed") or wepFolder:FindFirstChild("BulletSpeed")
+                if spdVal and spdVal:IsA("ValueBase") and type(spdVal.Value) == "number" and spdVal.Value > 0 then
+                    speed = spdVal.Value
+                end
+                local gravVal = wepFolder:FindFirstChild("Gravity") or wepFolder:FindFirstChild("ProjectileGravity")
+                if gravity <= 0 and gravVal and gravVal:IsA("ValueBase") and type(gravVal.Value) == "number" and gravVal.Value > 0 then
+                    gravity = gravVal.Value
+                end
+            end
+        end
+
+        return speed, gravity
     end
 
     function Aiming:IsVisible(origin, targetPart)
@@ -159,9 +298,15 @@ return function(Ryn)
         local params = RaycastParams.new()
         params.FilterType = Enum.RaycastFilterType.Exclude
         params.IgnoreWater = true
+        local excludes = {}
         if LocalPlayer and LocalPlayer.Character then
-            params.FilterDescendantsInstances = { LocalPlayer.Character }
+            table.insert(excludes, LocalPlayer.Character)
         end
+        local vm = workspace:FindFirstChild("ViewModels")
+        if vm then
+            table.insert(excludes, vm)
+        end
+        params.FilterDescendantsInstances = excludes
 
         local result = workspace:Raycast(origin, direction, params)
         if not result then
@@ -179,16 +324,23 @@ return function(Ryn)
         local cam = getCamera()
         local dist = cam and (pos - cam.CFrame.Position).Magnitude or 0
 
+        local projSpeed, gravity = detectBallistics()
         local leadTime = self.Config.Prediction or 0
-        if (self.Config.ProjectileSpeed or 0) > 0 and dist > 0 then
-            leadTime = (dist / self.Config.ProjectileSpeed) + (self.Config.Prediction or 0)
+        if projSpeed > 0 and dist > 0 then
+            leadTime = (dist / projSpeed) + leadTime
         end
 
         local predicted = pos + vel * leadTime
-        local gravity = self.Config.GravityDrop or 0
         if gravity > 0 and leadTime > 0 then
             predicted = predicted + Vector3.new(0, 0.5 * gravity * (leadTime * leadTime), 0)
         end
+
+        local ox = self.Config.AimOffsetX or 0
+        local oy = self.Config.AimOffsetY or 0
+        if cam and (ox ~= 0 or oy ~= 0) then
+            predicted = predicted + (cam.CFrame.RightVector * ox) + (cam.CFrame.UpVector * oy)
+        end
+
         return predicted
     end
 
@@ -281,7 +433,7 @@ return function(Ryn)
         }
     end
 
-    -- FOV Circle Management (Drawing API with ScreenGui pixel ring fallback)
+    -- FOV Circle & Snapline Management (Drawing API with ScreenGui fallback)
     local function ensureFOVVisual()
         if Aiming._FOVDrawing or Aiming._FOVGuiFrame then
             return
@@ -295,6 +447,14 @@ return function(Ryn)
                 circle.Transparency = 1
                 circle.Visible = false
                 Aiming._FOVDrawing = circle
+
+                local okLine, line = pcall(Drawing.new, "Line")
+                if okLine and line then
+                    line.Thickness = 1.5
+                    line.Transparency = 0.85
+                    line.Visible = false
+                    Aiming._SnapDrawing = line
+                end
                 return
             end
         end
@@ -318,6 +478,16 @@ return function(Ryn)
             }, frame)
             Aiming._FOVGuiFrame = frame
             Aiming._FOVGuiStroke = stroke
+
+            local snapLine = create("Frame", {
+                Name = "RynAimSnapline",
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                BorderSizePixel = 0,
+                Size = UDim2.fromOffset(2, 1.5),
+                Visible = false,
+                ZIndex = 89,
+            }, RootGui)
+            Aiming._SnapGuiLine = snapLine
         end
     end
 
@@ -342,13 +512,104 @@ return function(Ryn)
         end
     end
 
+    local function updateSnapline(visible, targetPos, cam)
+        ensureFOVVisual()
+        if not visible or not targetPos or not cam then
+            if Aiming._SnapDrawing then
+                Aiming._SnapDrawing.Visible = false
+            end
+            if Aiming._SnapGuiLine then
+                Aiming._SnapGuiLine.Visible = false
+            end
+            return
+        end
+
+        local vp, onScreen = cam:WorldToViewportPoint(targetPos)
+        if not onScreen or vp.Z <= 0 then
+            if Aiming._SnapDrawing then Aiming._SnapDrawing.Visible = false end
+            if Aiming._SnapGuiLine then Aiming._SnapGuiLine.Visible = false end
+            return
+        end
+
+        local mousePos = getMouseLocation()
+        local endPos = Vector2.new(vp.X, vp.Y)
+        local color = Aiming.Config.SnaplineColor or Color3.fromRGB(255, 95, 115)
+
+        if Aiming._SnapDrawing then
+            Aiming._SnapDrawing.From = mousePos
+            Aiming._SnapDrawing.To = endPos
+            Aiming._SnapDrawing.Color = color
+            Aiming._SnapDrawing.Visible = true
+        elseif Aiming._SnapGuiLine then
+            local delta = endPos - mousePos
+            local len = delta.Magnitude
+            if len < 1 then
+                Aiming._SnapGuiLine.Visible = false
+                return
+            end
+            local mid = (mousePos + endPos) * 0.5
+            Aiming._SnapGuiLine.Position = UDim2.fromOffset(mid.X, mid.Y)
+            Aiming._SnapGuiLine.Size = UDim2.fromOffset(len, 1.5)
+            Aiming._SnapGuiLine.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+            Aiming._SnapGuiLine.BackgroundColor3 = color
+            Aiming._SnapGuiLine.Visible = true
+        end
+    end
+
+    local function ensureSilentHook()
+        if Aiming._HookInstalled then
+            return
+        end
+        if typeof(hookmetamethod) ~= "function"
+            or typeof(getnamecallmethod) ~= "function"
+            or typeof(checkcaller) ~= "function"
+        then
+            return
+        end
+
+        local ok = pcall(function()
+            local orig
+            orig = hookmetamethod(game, "__namecall", function(self, ...)
+                if not Aiming._Destroyed
+                    and Aiming.Config.Enabled
+                    and Aiming.Config.SilentHook
+                    and Aiming.Config.Style == "Silent"
+                    and Aiming._State.Active
+                    and Aiming._State.AimPosition
+                    and not checkcaller()
+                    and self == workspace
+                then
+                    local method = getnamecallmethod()
+                    if method == "Raycast" then
+                        local origin, direction, params = ...
+                        if typeof(origin) == "Vector3" and typeof(direction) == "Vector3" then
+                            local delta = Aiming._State.AimPosition - origin
+                            if delta.Magnitude > 0.001 then
+                                local newDir = delta.Unit * direction.Magnitude
+                                return orig(self, origin, newDir, params)
+                            end
+                        end
+                    end
+                end
+                return orig(self, ...)
+            end)
+            Aiming._OrigNamecall = orig
+            Aiming._HookInstalled = true
+        end)
+        if not ok then
+            Aiming._HookInstalled = false
+        end
+    end
+
+    -- Exponential frame-independent smoothing: 1 - math.exp(-smoothSpeed * dt)
     local function computeAlpha(dt)
         local s = Aiming.Config.Smoothness or 0.25
         if s <= 0 then
             return 1
         end
-        local base = s <= 1 and s or (1 / s)
-        return math.clamp(1 - (1 - base) ^ (math.max(dt, 1 / 240) * 60), 0.01, 1)
+        local base = s <= 1 and math.clamp(s, 0.01, 0.999) or math.clamp(1 / s, 0.01, 0.999)
+        local smoothSpeed = -60 * math.log(1 - base)
+        return math.clamp(1 - math.exp(-smoothSpeed * math.max(dt, 1 / 240)), 0.01, 1)
     end
 
     local function resetFlick()
@@ -364,12 +625,15 @@ return function(Ryn)
         Aiming._BezierState.controlOffset = Vector3.zero
     end
 
-    local function applyAim(cam, targetPlayer, targetPart, aimPos, dt)
+    local function applyAim(cam, targetPlayer, aimPos, dt)
         local style = Aiming.Config.Style
         local camPos = cam.CFrame.Position
         local targetCF = CFrame.lookAt(camPos, aimPos)
 
         if style == "Silent" then
+            if Aiming.Config.SilentHook then
+                ensureSilentHook()
+            end
             return
         elseif style == "Camera" then
             local alpha = computeAlpha(dt)
@@ -450,6 +714,7 @@ return function(Ryn)
         updateFOVVisual(enabled and Aiming.Config.ShowFOV)
 
         if not enabled then
+            updateSnapline(false)
             clearState()
             resetFlick()
             resetBezier()
@@ -458,6 +723,7 @@ return function(Ryn)
 
         local cam = getCamera()
         if not cam then
+            updateSnapline(false)
             clearState()
             return
         end
@@ -465,6 +731,7 @@ return function(Ryn)
         local keyHeld = isKeyActive(Aiming.Config.Key)
         if not keyHeld then
             Aiming._StickyPlayer = nil
+            updateSnapline(false)
             clearState()
             resetFlick()
             resetBezier()
@@ -473,6 +740,7 @@ return function(Ryn)
 
         local targetPlayer, targetPart, _, distance = Aiming:GetBestTarget()
         if not targetPlayer or not targetPart then
+            updateSnapline(false)
             clearState()
             resetFlick()
             resetBezier()
@@ -488,7 +756,8 @@ return function(Ryn)
         Aiming._State.AimPosition = aimPos
         Aiming._State.Active = true
 
-        applyAim(cam, targetPlayer, targetPart, aimPos, dt)
+        updateSnapline(Aiming.Config.ShowSnapline, aimPos, cam)
+        applyAim(cam, targetPlayer, aimPos, dt)
     end
 
     function Aiming:Start()
@@ -508,6 +777,7 @@ return function(Ryn)
             self._Conn = nil
         end
         updateFOVVisual(false)
+        updateSnapline(false)
         clearState()
         resetFlick()
         resetBezier()
@@ -521,17 +791,21 @@ return function(Ryn)
         self:Stop()
         self._Destroyed = true
         if self._FOVDrawing then
-            pcall(function()
-                self._FOVDrawing:Remove()
-            end)
+            pcall(function() self._FOVDrawing:Remove() end)
             self._FOVDrawing = nil
         end
+        if self._SnapDrawing then
+            pcall(function() self._SnapDrawing:Remove() end)
+            self._SnapDrawing = nil
+        end
         if self._FOVGuiFrame then
-            pcall(function()
-                self._FOVGuiFrame:Destroy()
-            end)
+            pcall(function() self._FOVGuiFrame:Destroy() end)
             self._FOVGuiFrame = nil
             self._FOVGuiStroke = nil
+        end
+        if self._SnapGuiLine then
+            pcall(function() self._SnapGuiLine:Destroy() end)
+            self._SnapGuiLine = nil
         end
     end
 
