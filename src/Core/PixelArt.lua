@@ -421,24 +421,9 @@ return function(Ryn)
         local baseAlpha = 0.25
         local enabled = true
 
-        local function heartbeatPulse(t)
-            local phase = (t % 1.25) / 1.25
-            if phase < 0.14 then
-                return math.sin((phase / 0.14) * math.pi)
-            elseif phase >= 0.18 and phase < 0.34 then
-                return 0.78 * math.sin(((phase - 0.18) / 0.16) * math.pi)
-            elseif phase >= 0.34 then
-                local u = (phase - 0.34) / 0.66
-                return 0.18 * (1 - u) * (1 - u)
-            end
-            return 0.08
-        end
-
-        if caveImg and glowImg then
+        if canEditable then
             local W, H = 128, 128
-            local caveBuf = buffer.create(W * H * 4)
-            local glowBuf = buffer.create(W * H * 4)
-
+            local FRAME_COUNT = 14
             local BAYER_4X4 = {
                 {  0 / 16,  8 / 16,  2 / 16, 10 / 16 },
                 { 12 / 16,  4 / 16, 14 / 16,  6 / 16 },
@@ -450,134 +435,195 @@ return function(Ryn)
                 return bit32.bor(r, bit32.lshift(g, 8), bit32.lshift(b, 16), bit32.lshift(a, 24))
             end
 
-            -- Bake ONCE: OLED-black cavern with jagged stalactites, basalt walls, Bayer 4x4 obsidian depth, and floor
-            local oledBlack = packRGBA(0, 0, 0, 255)
-            for y = 0, H - 1 do
-                local bayerRow = BAYER_4X4[(y % 4) + 1]
-                for x = 0, W - 1 do
-                    local bayer = bayerRow[(x % 4) + 1]
-                    local idx = (y * W + x) * 4
+            -- Hand-crafted stalactite columns (centerX, width, length) & floor rocks
+            local stalactites = {
+                { x = 24, w = 6, len = 28 },
+                { x = 38, w = 4, len = 19 },
+                { x = 51, w = 5, len = 24 },
+                { x = 64, w = 3, len = 14 },
+                { x = 77, w = 5, len = 22 },
+                { x = 91, w = 4, len = 18 },
+                { x = 104, w = 6, len = 29 },
+            }
 
-                    -- Jagged stalactite ceiling profile
-                    local stalactiteH = 10
-                        + math.floor(14 * math.abs(math.sin(x * 0.19)))
-                        + math.floor(8 * math.abs(math.cos(x * 0.43 + 1.2)))
-                        + ((x * 7) % 5)
+            -- Precompute cave cavern geometry + inward facing rim-light factor once
+            local isRock = table.create(W * H, false)
+            local rockEdge = table.create(W * H, 0)
+            local glowDist = table.create(W * H, 0)
+            local cx, cy = 64, 118
 
-                    -- Stepped basalt walls on left and right
-                    local leftWall = 12 + math.floor(6 * math.sin(y * 0.11)) + ((y * 3) % 4)
-                    local rightWall = 115 - math.floor(6 * math.cos(y * 0.12)) - ((y * 5) % 4)
+            local function sampleRock(x, y)
+                -- Quantize coordinates slightly to 2px rock blocks for crisp pixel-art ledges
+                local qx = math.floor(x / 2) * 2
+                local qy = math.floor(y / 2) * 2
 
-                    -- Dark cavern floor
-                    local floorY = 116 + ((x * 3) % 3)
+                -- Elliptical cavern arch opening upward from bottom center
+                local nx = (qx - 64) / 56
+                local ny = (qy - 114) / 92
+                local archDist = nx * nx + ny * ny
 
-                    local isRock = (y < stalactiteH) or (x < leftWall) or (x > rightWall) or (y >= floorY)
-                    local packed = oledBlack
+                -- Stepped rocky cavern contour
+                local jitter = 0.04 * math.sin(qx * 0.25) + 0.03 * math.cos(qy * 0.3)
+                if archDist > (0.94 + jitter) then
+                    return true
+                end
 
-                    if isRock then
-                        -- Edge rim vs deep rock using Bayer 4x4 obsidian shading
-                        local distEdge = math.min(
-                            math.abs(y - stalactiteH),
-                            math.abs(x - leftWall),
-                            math.abs(x - rightWall),
-                            math.abs(y - floorY)
-                        )
-                        local shade = math.clamp(1 - distEdge / 18, 0, 1)
-                        local q = math.clamp(shade + (bayer - 0.5) * 0.35, 0, 1)
-                        local band = math.floor(q * 3 + 0.5) / 3
-                        local r = math.floor(band * 20)
-                        local g = math.floor(band * 22)
-                        local b = math.floor(band * 29)
-                        packed = packRGBA(r, g, b, 255)
-                    else
-                        -- Subtle Bayer-dithered obsidian depth near walls
-                        local wallDist = math.min(x - leftWall, rightWall - x, y - stalactiteH)
-                        if wallDist < 16 then
-                            local depth = math.clamp(1 - wallDist / 16, 0, 1)
-                            if depth + (bayer - 0.5) * 0.4 > 0.65 then
-                                packed = packRGBA(6, 7, 10, 255)
-                            end
+                -- Hanging stalactites from upper cavern vault
+                for _, s in ipairs(stalactites) do
+                    local dx = math.abs(x - s.x)
+                    local topY = 12 + math.floor((x - 64) * (x - 64) * 0.008)
+                    if y >= topY and y <= topY + s.len then
+                        local t = (y - topY) / s.len
+                        local halfW = s.w * (1 - t * 0.85)
+                        if dx <= halfW then
+                            return true
                         end
                     end
-
-                    buffer.writeu32(caveBuf, idx, packed)
                 end
-            end
-            caveImg:WritePixelsBuffer(Vector2.zero, Vector2.new(W, H), caveBuf)
 
-            -- Bake ONCE: Bayer 4x4 dithered radial white light centered at bottom center (64, 114)
-            local cx, cy = 64, 114
-            local maxR = 86
+                -- Stepped floor rocks flanking the bottom-center glow pool
+                local floorH = 120
+                if x < 42 then
+                    floorH = 112 + math.floor((x / 42) * 8)
+                elseif x > 86 then
+                    floorH = 112 + math.floor(((127 - x) / 42) * 8)
+                end
+                if y >= floorH then
+                    return true
+                end
+
+                return false
+            end
+
             for y = 0, H - 1 do
-                local bayerRow = BAYER_4X4[(y % 4) + 1]
                 for x = 0, W - 1 do
-                    local bayer = bayerRow[(x % 4) + 1]
-                    local idx = (y * W + x) * 4
-
+                    local idx1 = y * W + x + 1
+                    isRock[idx1] = sampleRock(x, y)
                     local dx = x - cx
-                    local dy = (y - cy) * 1.12
-                    local dist = math.sqrt(dx * dx + dy * dy)
-                    local falloff = math.clamp(1 - dist / maxR, 0, 1)
-                    local curved = falloff * falloff
-
-                    local dithered = math.clamp(curved + (bayer - 0.5) * 0.16, 0, 1)
-                    local band = math.floor(dithered * 7 + 0.5) / 7
-                    local a = math.floor(band * 220)
-                    local packed
-                    if a <= 4 then
-                        packed = packRGBA(0, 0, 0, 0)
-                    elseif band > 0.72 then
-                        packed = packRGBA(255, 255, 255, a)
-                    else
-                        packed = packRGBA(242, 245, 255, a)
-                    end
-                    buffer.writeu32(glowBuf, idx, packed)
+                    local dy = (y - cy) * 0.96
+                    glowDist[idx1] = math.sqrt(dx * dx + dy * dy)
                 end
             end
-            glowImg:WritePixelsBuffer(Vector2.zero, Vector2.new(W, H), glowBuf)
 
-            local caveLabel = create("ImageLabel", {
-                Name = "CaveLayer",
-                BackgroundTransparency = 1,
-                Size = UDim2.fromScale(1, 1),
-                ScaleType = Enum.ScaleType.Stretch,
-                ResampleMode = Enum.ResamplerMode.Pixelated,
-                ImageTransparency = baseAlpha,
-                ZIndex = zIndex,
-            }, bgContainer)
+            -- Compute crisp inward rim lighting (only pixels near air facing the center glow catch light)
+            for y = 1, H - 2 do
+                for x = 1, W - 2 do
+                    local idx1 = y * W + x + 1
+                    if isRock[idx1] then
+                        local openNeighbors = 0
+                        if not isRock[(y - 1) * W + x + 1] then openNeighbors += 1 end
+                        if not isRock[(y + 1) * W + x + 1] then openNeighbors += 1 end
+                        if not isRock[y * W + (x - 1) + 1] then openNeighbors += 1 end
+                        if not isRock[y * W + (x + 1) + 1] then openNeighbors += 1 end
+                        if openNeighbors > 0 then
+                            rockEdge[idx1] = 1.0
+                        else
+                            -- Check 2px deep ledge highlight
+                            local nearAir = (y >= 2 and not isRock[(y - 2) * W + x + 1])
+                                or (y <= H - 3 and not isRock[(y + 2) * W + x + 1])
+                                or (x >= 2 and not isRock[y * W + (x - 2) + 1])
+                                or (x <= W - 3 and not isRock[y * W + (x + 2) + 1])
+                            rockEdge[idx1] = nearAir and 0.45 or 0.08
+                        end
+                    end
+                end
+            end
 
-            local glowLabel = create("ImageLabel", {
-                Name = "HeartbeatGlowLayer",
-                BackgroundTransparency = 1,
-                AnchorPoint = Vector2.new(0.5, 1),
-                Position = UDim2.fromScale(0.5, 1),
-                Size = UDim2.fromScale(1, 1),
-                ScaleType = Enum.ScaleType.Stretch,
-                ResampleMode = Enum.ResamplerMode.Pixelated,
-                ImageTransparency = baseAlpha,
-                ZIndex = zIndex + 1,
-            }, bgContainer)
+            -- Bake 14 keyframe EditableImages once: slow expanding & receding radial white light
+            local frames = {}
+            local frameContents = {}
+            local allOk = true
 
-            local okC1 = pcall(function() caveLabel.ImageContent = Content.fromObject(caveImg) end)
-            local okC2 = pcall(function() glowLabel.ImageContent = Content.fromObject(glowImg) end)
-
-            if okC1 and okC2 then
-                local timeAcc = 0
-                local function applyHeartbeat(pulse)
-                    caveLabel.ImageTransparency = baseAlpha
-                    glowLabel.ImageTransparency = math.clamp(baseAlpha + (1 - baseAlpha) * (0.52 - pulse * 0.50), 0, 1)
-                    local scale = 1 + pulse * 0.08
-                    glowLabel.Size = UDim2.fromScale(scale, scale)
+            for f = 1, FRAME_COUNT do
+                local okF, imgF = pcall(function()
+                    return AssetService:CreateEditableImage({ Size = Vector2.new(W, H) })
+                end)
+                if not okF or not imgF then
+                    allOk = false
+                    if okF and imgF then pcall(function() imgF:Destroy() end) end
+                    break
                 end
 
-                applyHeartbeat(0)
+                local t = (f - 1) / (FRAME_COUNT - 1) -- 0 = tight low glow, 1 = wide high glow
+                local maxR = 24 + t * 98 -- expands outward from 24px to 122px
+                local peak = 0.48 + t * 0.52
+                local buf = buffer.create(W * H * 4)
+
+                for y = 0, H - 1 do
+                    local bayerRow = BAYER_4X4[(y % 4) + 1]
+                    for x = 0, W - 1 do
+                        local idx1 = y * W + x + 1
+                        local bayer = bayerRow[(x % 4) + 1]
+                        local d = glowDist[idx1]
+
+                        local falloff = math.clamp(1 - d / maxR, 0, 1)
+                        local light = (falloff * falloff) * peak
+
+                        local packed
+                        if isRock[idx1] then
+                            local rim = rockEdge[idx1]
+                            local lit = math.clamp(rim * light * 0.92, 0, 0.92)
+                            if lit <= 0.02 then
+                                packed = packRGBA(0, 0, 0, 255)
+                            else
+                                local q = math.clamp(lit + (bayer - 0.5) * 0.14, 0, 1)
+                                local band = math.floor(q * 6 + 0.5) / 6
+                                local v = math.floor(band * 230)
+                                packed = packRGBA(v, v, math.min(255, math.floor(v * 1.02)), 255)
+                            end
+                        else
+                            if light <= 0.015 then
+                                packed = packRGBA(0, 0, 0, 255)
+                            else
+                                local q = math.clamp(light + (bayer - 0.5) * 0.12, 0, 1)
+                                local band = math.floor(q * 10 + 0.5) / 10
+                                local v = math.floor(band * 255)
+                                packed = packRGBA(v, v, math.min(255, math.floor(v * 1.02)), 255)
+                            end
+                        end
+
+                        buffer.writeu32(buf, (idx1 - 1) * 4, packed)
+                    end
+                end
+
+                imgF:WritePixelsBuffer(Vector2.zero, Vector2.new(W, H), buf)
+                local okC, content = pcall(Content.fromObject, imgF)
+                if not okC then
+                    allOk = false
+                    pcall(function() imgF:Destroy() end)
+                    break
+                end
+                frames[f] = imgF
+                frameContents[f] = content
+            end
+
+            if allOk and #frames == FRAME_COUNT then
+                local caveLabel = create("ImageLabel", {
+                    Name = "CaveLayer",
+                    BackgroundTransparency = 1,
+                    Size = UDim2.fromScale(1, 1),
+                    ScaleType = Enum.ScaleType.Stretch,
+                    ResampleMode = Enum.ResamplerMode.Pixelated,
+                    ImageTransparency = baseAlpha,
+                    ImageContent = frameContents[1],
+                    ZIndex = zIndex,
+                }, bgContainer)
+
+                local timeAcc = 0
+                local lastIdx = 1
+                local cycleSec = 5.0 -- slow up and down glow wave
 
                 local conn = track(RunService.RenderStepped:Connect(function(dt)
                     if not enabled or not bgContainer.Parent then
                         return
                     end
                     timeAcc += dt
-                    applyHeartbeat(heartbeatPulse(timeAcc))
+                    local wave = 0.5 - 0.5 * math.cos(timeAcc * (2 * math.pi / cycleSec))
+                    local idx = math.clamp(math.floor(wave * (FRAME_COUNT - 1) + 0.5) + 1, 1, FRAME_COUNT)
+                    if idx ~= lastIdx then
+                        lastIdx = idx
+                        caveLabel.ImageContent = frameContents[idx]
+                    end
                 end))
 
                 return {
@@ -588,21 +634,27 @@ return function(Ryn)
                     end,
                     SetAlpha = function(_, alpha)
                         baseAlpha = math.clamp(tonumber(alpha) or 0.25, 0, 1)
-                        applyHeartbeat(heartbeatPulse(timeAcc))
+                        caveLabel.ImageTransparency = baseAlpha
                     end,
                     Destroy = function()
                         if conn then
                             conn:Disconnect()
                             conn = nil
                         end
-                        pcall(function() caveImg:Destroy() end)
-                        pcall(function() glowImg:Destroy() end)
-                        caveImg, glowImg = nil, nil
+                        for _, imgF in ipairs(frames) do
+                            pcall(function() imgF:Destroy() end)
+                        end
+                        table.clear(frames)
+                        table.clear(frameContents)
                         if bgContainer and bgContainer.Parent then
                             bgContainer:Destroy()
                         end
                     end,
                 }
+            else
+                for _, imgF in ipairs(frames) do
+                    pcall(function() imgF:Destroy() end)
+                end
             end
         end
 
@@ -617,11 +669,11 @@ return function(Ryn)
         }, bgContainer)
 
         local fallbackGlow = create("Frame", {
-            Name = "HeartbeatGlowFallback",
+            Name = "GlowFallback",
             BorderSizePixel = 0,
             AnchorPoint = Vector2.new(0.5, 1),
             Position = UDim2.fromScale(0.5, 1),
-            Size = UDim2.fromScale(0.6, 0.35),
+            Size = UDim2.fromScale(0.5, 0.3),
             BackgroundColor3 = Color3.fromRGB(242, 245, 255),
             BackgroundTransparency = 0.75,
             ZIndex = zIndex + 1,
@@ -640,8 +692,9 @@ return function(Ryn)
                 return
             end
             timeAcc += dt
-            local pulse = heartbeatPulse(timeAcc)
-            fallbackGlow.BackgroundTransparency = math.clamp(baseAlpha + (1 - baseAlpha) * (0.78 - pulse * 0.45), 0, 1)
+            local wave = 0.5 - 0.5 * math.cos(timeAcc * (2 * math.pi / 5.0))
+            fallbackGlow.Size = UDim2.fromScale(0.35 + wave * 0.65, 0.22 + wave * 0.58)
+            fallbackGlow.BackgroundTransparency = math.clamp(baseAlpha + (1 - baseAlpha) * (0.85 - wave * 0.45), 0, 1)
         end))
 
         return {

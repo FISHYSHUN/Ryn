@@ -2132,7 +2132,7 @@ return function(Ryn)
             Name = "StudioPath",
             BackgroundTransparency = 1,
             Position = UDim2.fromOffset(10, 0),
-            Size = UDim2.new(1, -152, 1, -1),
+            Size = UDim2.new(1, -60, 1, -1),
             Font = MONO_FONT,
             Text = "STUDIO // HOME",
             TextSize = 11,
@@ -2141,53 +2141,6 @@ return function(Ryn)
             ZIndex = 13,
         }, studioHeader)
         bindTheme(studioTitleLbl, { TextColor3 = "Text" })
-
-        -- Quick Theme Palette Swatches (Pixilart-style palette dock)
-        local paletteHolder = create("Frame", {
-            Name = "PaletteDock",
-            BackgroundTransparency = 1,
-            AnchorPoint = Vector2.new(1, 0.5),
-            Position = UDim2.new(1, -48, 0.5, -1),
-            Size = UDim2.fromOffset(84, 10),
-            ZIndex = 13,
-        }, studioHeader)
-        create("UIListLayout", {
-            FillDirection = Enum.FillDirection.Horizontal,
-            HorizontalAlignment = Enum.HorizontalAlignment.Right,
-            VerticalAlignment = Enum.VerticalAlignment.Center,
-            Padding = UDim.new(0, 4),
-        }, paletteHolder)
-
-        for _, tName in ipairs({ "RynCave", "RynForest", "RynDark", "GameBoy", "Cyberpunk", "Crimson" }) do
-            local tPalette = Ryn.Themes and Ryn.Themes[tName]
-            local isCave = (tName == "RynCave")
-            local swatchCol = isCave and Color3.fromRGB(0, 0, 0) or ((tPalette and tPalette.Accent) or Color3.fromRGB(92, 224, 138))
-            local swBtn = create("TextButton", {
-                Name = "Swatch_" .. tName,
-                AutoButtonColor = false,
-                BorderSizePixel = 1,
-                BorderColor3 = isCave and Color3.fromRGB(242, 245, 255) or Color3.fromRGB(10, 11, 16),
-                BackgroundColor3 = swatchCol,
-                Size = UDim2.fromOffset(10, 10),
-                Text = "",
-                ZIndex = 14,
-            }, paletteHolder)
-            if isCave then
-                create("Frame", {
-                    BorderSizePixel = 0,
-                    BackgroundColor3 = Color3.fromRGB(242, 245, 255),
-                    Position = UDim2.fromOffset(3, 3),
-                    Size = UDim2.fromOffset(4, 4),
-                    ZIndex = 15,
-                }, swBtn)
-            end
-            attachTooltip(swBtn, "Theme: " .. tName)
-            swBtn.MouseButton1Click:Connect(function()
-                if Ryn.SetTheme then
-                    Ryn:SetTheme(tName)
-                end
-            end)
-        end
 
         local opacityLbl = create("TextLabel", {
             Name = "OpacityReadout",

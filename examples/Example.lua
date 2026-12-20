@@ -15,24 +15,6 @@ local Ryn = PreloadedRyn or loadstring(game:HttpGet(
     "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
 ))()
 
--- Register a custom pixel theme
-Ryn:RegisterTheme("Midnight", {
-    Background = Color3.fromRGB(12, 14, 22),
-    Surface = Color3.fromRGB(18, 21, 33),
-    SurfaceElevated = Color3.fromRGB(26, 30, 46),
-    Border = Color3.fromRGB(48, 56, 84),
-    BorderInner = Color3.fromRGB(32, 37, 56),
-    Accent = Color3.fromRGB(114, 156, 255),
-    AccentAlt = Color3.fromRGB(168, 130, 255),
-    AccentDark = Color3.fromRGB(64, 96, 184),
-    GradientEnd = Color3.fromRGB(42, 64, 132),
-    Text = Color3.fromRGB(235, 240, 255),
-    TextMuted = Color3.fromRGB(142, 152, 184),
-    Success = Color3.fromRGB(92, 224, 148),
-    Warning = Color3.fromRGB(255, 200, 88),
-    Danger = Color3.fromRGB(255, 96, 112),
-})
-
 local Watermark = Ryn:CreateWatermark({
     Title = "RYN // POTASSIUM",
     Visible = true,
@@ -1102,17 +1084,8 @@ end
 -- ============================================================================
 local SettingsTab = Window:AddTab({ Name = "Settings", Icon = "Settings" })
 
-local ThemeSec = SettingsTab:AddSection({ Name = "Pixel Theme", Side = "Left" })
-ThemeSec:AddDropdown({
-    Name = "Active Theme",
-    Flag = "Theme",
-    Values = { "RynCave", "RynForest", "RynDark", "GameBoy", "Cyberpunk", "Crimson", "Midnight" },
-    Default = "RynCave",
-    Callback = function(themeName)
-        Ryn:SetTheme(themeName)
-    end,
-})
-ThemeSec:AddButton({
+local LayoutSec = SettingsTab:AddSection({ Name = "UI Layout & Transparency", Side = "Left" })
+LayoutSec:AddButton({
     Name = "Unload Ryn UI",
     Callback = function()
         Ryn:Dialog({
@@ -1134,8 +1107,6 @@ ThemeSec:AddButton({
         })
     end,
 })
-
-local LayoutSec = SettingsTab:AddSection({ Name = "UI Layout & Transparency", Side = "Left" })
 LayoutSec:AddSlider({
     Name = "Window Transparency",
     Flag = "WindowTransparency",
