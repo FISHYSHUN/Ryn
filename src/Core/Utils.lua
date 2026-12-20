@@ -214,22 +214,22 @@ return function(Ryn)
         end
     end
 
+    local function isPointInGui(guiObj, pt)
+        if not guiObj or not guiObj.Parent then
+            return false
+        end
+        local p = guiObj.AbsolutePosition
+        local s = guiObj.AbsoluteSize
+        return pt.X >= p.X and pt.X <= p.X + s.X and pt.Y >= p.Y and pt.Y <= p.Y + s.Y
+    end
+
     track(UserInputService.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.MouseButton2 then
             if ActivePopup and ActivePopup.Frame and ActivePopup.Frame.Parent then
-                local pos = UserInputService:GetMouseLocation()
-                local f = ActivePopup.Frame
-                local absPos = f.AbsolutePosition
-                local absSize = f.AbsoluteSize
-                local insidePopup = pos.X >= absPos.X and pos.X <= absPos.X + absSize.X
-                    and pos.Y >= absPos.Y and pos.Y <= absPos.Y + absSize.Y
-                local insideTrigger = false
-                if ActivePopup.Trigger then
-                    local tp = ActivePopup.Trigger.AbsolutePosition
-                    local ts = ActivePopup.Trigger.AbsoluteSize
-                    insideTrigger = pos.X >= tp.X and pos.X <= tp.X + ts.X
-                        and pos.Y >= tp.Y and pos.Y <= tp.Y + ts.Y
-                end
+                local mousePt = UserInputService:GetMouseLocation()
+                local inputPt = Vector2.new(input.Position.X, input.Position.Y)
+                local insidePopup = isPointInGui(ActivePopup.Frame, mousePt) or isPointInGui(ActivePopup.Frame, inputPt)
+                local insideTrigger = isPointInGui(ActivePopup.Trigger, mousePt) or isPointInGui(ActivePopup.Trigger, inputPt)
                 if not insidePopup and not insideTrigger then
                     closeActivePopup()
                 end

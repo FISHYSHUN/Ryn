@@ -442,7 +442,7 @@ return function(Ryn)
         local secHead = create("Frame", {
             BorderSizePixel = 0,
             LayoutOrder = 1,
-            Size = UDim2.new(1, 0, 0, 24),
+            Size = UDim2.new(1, 0, 0, 20),
             ZIndex = 13,
         }, secBody)
         bindTheme(secHead, { BackgroundColor3 = "SectionHead" })
@@ -450,7 +450,7 @@ return function(Ryn)
 
         local headPip = create("Frame", {
             BorderSizePixel = 0,
-            Position = UDim2.fromOffset(8, 8),
+            Position = UDim2.fromOffset(7, 6),
             Size = UDim2.fromOffset(4, 8),
             ZIndex = 14,
         }, secHead)
@@ -458,11 +458,11 @@ return function(Ryn)
 
         local headLbl = create("TextLabel", {
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(18, 0),
-            Size = UDim2.new(1, -24, 1, 0),
+            Position = UDim2.fromOffset(16, 0),
+            Size = UDim2.new(1, -22, 1, 0),
             Font = PIXEL_FONT,
             Text = secName,
-            TextSize = 13,
+            TextSize = 11,
             TextXAlignment = Enum.TextXAlignment.Left,
             ZIndex = 14,
         }, secHead)
@@ -479,14 +479,14 @@ return function(Ryn)
 
         create("UIListLayout", {
             SortOrder = Enum.SortOrder.LayoutOrder,
-            Padding = UDim.new(0, 8),
+            Padding = UDim.new(0, 5),
         }, itemsHolder)
 
         create("UIPadding", {
-            PaddingLeft = UDim.new(0, 10),
-            PaddingRight = UDim.new(0, 10),
-            PaddingTop = UDim.new(0, 8),
-            PaddingBottom = UDim.new(0, 10),
+            PaddingLeft = UDim.new(0, 8),
+            PaddingRight = UDim.new(0, 8),
+            PaddingTop = UDim.new(0, 6),
+            PaddingBottom = UDim.new(0, 6),
         }, itemsHolder)
 
         local Section = {}
@@ -498,10 +498,10 @@ return function(Ryn)
         function Section:AddLabel(text)
             local lbl = create("TextLabel", {
                 BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 18),
+                Size = UDim2.new(1, 0, 0, 15),
                 Font = MONO_FONT,
                 Text = tostring(text or ""),
-                TextSize = 12,
+                TextSize = 11,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 TextWrapped = true,
                 AutomaticSize = Enum.AutomaticSize.Y,
@@ -536,7 +536,7 @@ return function(Ryn)
 
             local outer, body = createPixelBox(itemsHolder, {
                 Name = "Button_" .. bName,
-                Size = UDim2.new(1, 0, 0, 26),
+                Size = UDim2.new(1, 0, 0, 22),
                 ZIndex = 14,
             }, "OuterBorder", "InnerBorder", "ControlBg")
 
@@ -545,7 +545,7 @@ return function(Ryn)
                 Size = UDim2.fromScale(1, 1),
                 Font = PIXEL_FONT,
                 Text = bName,
-                TextSize = 13,
+                TextSize = 11,
                 ZIndex = 15,
             }, body)
             bindTheme(btn, { TextColor3 = "Text" })
@@ -588,20 +588,20 @@ return function(Ryn)
                 Name = "Toggle_" .. tName,
                 BackgroundTransparency = 1,
                 AutoButtonColor = false,
-                Size = UDim2.new(1, 0, 0, 22),
+                Size = UDim2.new(1, 0, 0, 18),
                 Text = "",
                 ZIndex = 14,
             }, itemsHolder)
 
-            local rightOffset = 38 -- 34px switch + 4px margin
+            local rightOffset = 34 -- 28px switch + 6px margin
 
             local lbl = create("TextLabel", {
                 BackgroundTransparency = 1,
                 Position = UDim2.fromOffset(0, 0),
-                Size = UDim2.new(1, -44, 1, 0),
+                Size = UDim2.new(1, -38, 1, 0),
                 Font = MONO_FONT,
                 Text = tName,
-                TextSize = 12,
+                TextSize = 11,
                 TextTruncate = Enum.TextTruncate.AtEnd,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 ZIndex = 15,
@@ -609,18 +609,18 @@ return function(Ryn)
             bindTheme(lbl, { TextColor3 = "Text" })
             attachTooltip(row, togCfg.Tooltip)
 
-            -- Pixel switch (34x16)
+            -- Pixel switch (28x14)
             local swOuter, swBody = createPixelBox(row, {
                 Name = "Switch",
-                Position = UDim2.new(1, -34, 0.5, -8),
-                Size = UDim2.fromOffset(34, 16),
+                Position = UDim2.new(1, -28, 0.5, -7),
+                Size = UDim2.fromOffset(28, 14),
                 ZIndex = 15,
             }, "OuterBorder", "InnerBorder", "ControlBg")
 
             local pip = create("Frame", {
                 BorderSizePixel = 0,
                 Position = UDim2.fromOffset(2, 2),
-                Size = UDim2.fromOffset(10, 8),
+                Size = UDim2.fromOffset(8, 6),
                 ZIndex = 16,
             }, swBody)
 
@@ -635,7 +635,7 @@ return function(Ryn)
                 if self.Value then
                     bindTheme(pip, { BackgroundColor3 = "Accent" })
                     bindTheme(swBody, { BackgroundColor3 = "AccentDark" })
-                    tween(pip, 0.08, { Position = UDim2.fromOffset(18, 2) })
+                    tween(pip, 0.08, { Position = UDim2.fromOffset(14, 2) })
                 else
                     bindTheme(pip, { BackgroundColor3 = "TextMuted" })
                     bindTheme(swBody, { BackgroundColor3 = "ControlBg" })
@@ -838,17 +838,17 @@ return function(Ryn)
             local wrap = create("Frame", {
                 Name = "Slider_" .. sName,
                 BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 36),
+                Size = UDim2.new(1, 0, 0, 30),
                 ZIndex = 14,
             }, itemsHolder)
             attachTooltip(wrap, sldCfg.Tooltip)
 
             local lbl = create("TextLabel", {
                 BackgroundTransparency = 1,
-                Size = UDim2.new(0.6, 0, 0, 16),
+                Size = UDim2.new(0.6, 0, 0, 14),
                 Font = MONO_FONT,
                 Text = sName,
-                TextSize = 12,
+                TextSize = 11,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 ZIndex = 15,
             }, wrap)
@@ -858,10 +858,10 @@ return function(Ryn)
             local valBox = create("TextBox", {
                 BackgroundTransparency = 1,
                 Position = UDim2.new(0.6, 0, 0, 0),
-                Size = UDim2.new(0.4, 0, 0, 16),
+                Size = UDim2.new(0.4, 0, 0, 14),
                 Font = MONO_FONT,
                 Text = tostring(default) .. suffix,
-                TextSize = 12,
+                TextSize = 11,
                 ClearTextOnFocus = false,
                 TextXAlignment = Enum.TextXAlignment.Right,
                 ZIndex = 15,
@@ -871,8 +871,8 @@ return function(Ryn)
             -- [-] nudge button
             local _, minusBody = createPixelBox(wrap, {
                 Name = "MinusBtn",
-                Position = UDim2.fromOffset(0, 20),
-                Size = UDim2.fromOffset(16, 14),
+                Position = UDim2.fromOffset(0, 16),
+                Size = UDim2.fromOffset(14, 12),
                 ZIndex = 15,
             }, "OuterBorder", "InnerBorder", "ControlBg")
             local minusBtn = create("TextButton", {
@@ -880,15 +880,15 @@ return function(Ryn)
                 Size = UDim2.fromScale(1, 1),
                 Font = MONO_FONT,
                 Text = "-",
-                TextSize = 12,
+                TextSize = 11,
                 ZIndex = 16,
             }, minusBody)
             bindTheme(minusBtn, { TextColor3 = "Text" })
 
             local barOuter, barBody = createPixelBox(wrap, {
                 Name = "Bar",
-                Position = UDim2.fromOffset(20, 20),
-                Size = UDim2.new(1, -40, 0, 14),
+                Position = UDim2.fromOffset(18, 16),
+                Size = UDim2.new(1, -36, 0, 12),
                 ZIndex = 15,
             }, "OuterBorder", "InnerBorder", "ControlBg")
 
@@ -903,8 +903,8 @@ return function(Ryn)
             -- [+] nudge button
             local _, plusBody = createPixelBox(wrap, {
                 Name = "PlusBtn",
-                Position = UDim2.new(1, -16, 0, 20),
-                Size = UDim2.fromOffset(16, 14),
+                Position = UDim2.new(1, -14, 0, 16),
+                Size = UDim2.fromOffset(14, 12),
                 ZIndex = 15,
             }, "OuterBorder", "InnerBorder", "ControlBg")
             local plusBtn = create("TextButton", {
@@ -1003,16 +1003,16 @@ return function(Ryn)
             local wrap = create("Frame", {
                 Name = "Dropdown_" .. dName,
                 BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 44),
+                Size = UDim2.new(1, 0, 0, 36),
                 ZIndex = 14,
             }, itemsHolder)
 
             local lbl = create("TextLabel", {
                 BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 16),
+                Size = UDim2.new(1, 0, 0, 14),
                 Font = MONO_FONT,
                 Text = dName,
-                TextSize = 12,
+                TextSize = 11,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 ZIndex = 15,
             }, wrap)
@@ -1020,8 +1020,8 @@ return function(Ryn)
 
             local boxOuter, boxBody = createPixelBox(wrap, {
                 Name = "Trigger",
-                Position = UDim2.fromOffset(0, 18),
-                Size = UDim2.new(1, 0, 0, 24),
+                Position = UDim2.fromOffset(0, 15),
+                Size = UDim2.new(1, 0, 0, 20),
                 ZIndex = 15,
             }, "OuterBorder", "InnerBorder", "ControlBg")
 
@@ -1165,7 +1165,7 @@ return function(Ryn)
                     end
                     refreshOptColor()
 
-                    optBtn.MouseButton1Click:Connect(function()
+                    optBtn.MouseButton1Down:Connect(function()
                         if multi then
                             DropdownObj.Value[opt] = not DropdownObj.Value[opt]
                             DropdownObj:Set(DropdownObj.Value)
@@ -1953,7 +1953,7 @@ return function(Ryn)
                     itemBtn.MouseLeave:Connect(function()
                         bindTheme(itemBtn, { BackgroundColor3 = "ControlBg" })
                     end)
-                    itemBtn.MouseButton1Click:Connect(function()
+                    itemBtn.MouseButton1Down:Connect(function()
                         ct:Open()
                         closeActivePopup()
                     end)
