@@ -412,6 +412,7 @@ return function(Ryn)
         end
 
         local enabled = true
+        local baseAlpha = 0.48
         local accum = 0
         local phase = 0
 
@@ -429,6 +430,13 @@ return function(Ryn)
                     item.Frame.BackgroundColor3 = c0:Lerp(c1, band * 2)
                 else
                     item.Frame.BackgroundColor3 = c1:Lerp(accentTint, (band - 0.5) * 2)
+                end
+                if baseAlpha <= 0 then
+                    item.Frame.BackgroundTransparency = 0
+                elseif baseAlpha >= 1 then
+                    item.Frame.BackgroundTransparency = 1
+                else
+                    item.Frame.BackgroundTransparency = math.clamp(baseAlpha - 0.10 + (1 - band) * 0.24, 0, 1)
                 end
             end
         end
@@ -452,6 +460,10 @@ return function(Ryn)
             SetEnabled = function(_, state)
                 enabled = state ~= false
                 bgFrame.Visible = enabled
+            end,
+            SetAlpha = function(_, alpha)
+                baseAlpha = math.clamp(tonumber(alpha) or 0.48, 0, 1)
+                stepFrame(phase)
             end,
             Destroy = function()
                 if conn then

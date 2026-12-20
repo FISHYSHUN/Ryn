@@ -48,7 +48,7 @@ local Window = Ryn:CreateWindow({
     Subtitle = "pixel-browser ui v" .. Ryn.Version,
     Icon = "Terminal",
     Size = UDim2.fromOffset(700, 500),
-    ToggleKey = Enum.KeyCode.RightShift,
+    ToggleKey = Enum.KeyCode.Delete,
     UrlPrefix = "ryn://",
 })
 Window:Center()
@@ -894,6 +894,34 @@ ThemeSec:AddButton({
     end,
 })
 
+local LayoutSec = SettingsTab:AddSection({ Name = "UI Layout & Transparency", Side = "Left" })
+LayoutSec:AddSlider({
+    Name = "Window Transparency",
+    Flag = "WindowTransparency",
+    Min = 0,
+    Max = 0.8,
+    Increment = 0.05,
+    Default = 0.35,
+    Callback = function(v)
+        Window:SetTransparency(v)
+    end,
+})
+LayoutSec:AddKeybind({
+    Name = "Menu Toggle Key",
+    Flag = "MenuToggleKey",
+    Default = Enum.KeyCode.Delete,
+    Callback = function(keyCode)
+        Window:SetToggleKey(keyCode)
+    end,
+})
+LayoutSec:AddButton({
+    Name = "Reset Window Layout",
+    Callback = function()
+        Window:ResetLayout()
+        Ryn:Notify({ Title = "Layout", Content = "Window size and position reset.", Type = "Info", Duration = 2 })
+    end,
+})
+
 local ConfigSec = SettingsTab:AddSection({ Name = "Config Manager", Side = "Right" })
 ConfigSec:AddInput({
     Name = "Config Name",
@@ -946,7 +974,7 @@ WarmupBar:Set(100, 100, "100%")
 
 Ryn:Notify({
     Title = "Ryn Loaded",
-    Content = "Press RightShift to toggle the menu.",
+    Content = "Press Delete to toggle the menu.",
     Type = "Info",
     Duration = 4,
 })

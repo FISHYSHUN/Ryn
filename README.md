@@ -5,7 +5,8 @@ A pixel-art, browser-tabbed Roblox Luau UI library designed for client-side exec
 ## Highlights
 
 - **Procedural 8x8 Pixel-Art Icons**: Built-in bitmap renderer draws crisp pixel icons (`Home`, `Combat`, `Visuals`, `Player`, `Settings`, `Config`, `Palette`, `Terminal`, `Shield`, etc.) with zero external `rbxassetid://` dependencies.
-- **Browser-Style Tab Bar (No Search Bar)**: Top horizontal tab strip opens menu sections cleanly like browser tabs, paired with a `ryn://<section>` breadcrumb bar.
+- **Collapsible Pixel Sidebar & Resizable Window**: Compact collapsible left sidebar (`138px` / `42px` icon rail) with closable tabs (`x`), a `+` tab launcher, collapsible sections (`[-]` / `[+]`), responsive 1/2-column reflow, and a bottom-right pixel resize grip.
+- **Translucent Animated Pixel Gradient**: Translucent window body and dithered pixel-art background with live `Window:SetTransparency(alpha)` and `Delete` toggle keybind (`Window:SetToggleKey`).
 - **Sharp Pixel Bevels**: Double-bordered `0px`-radius pixel frames with built-in live theme switching (`RynDark`, `GameBoy`, `Cyberpunk`, `Crimson`).
 - **Overlay Popups**: Dropdowns and HSV ColorPickers render in a top-level `OverlayLayer` so they never clip inside scrolling sections.
 - **Potassium Ready**: Uses `cloneref`, `gethui()`, `protectgui`, `getgenv().__RYN_INSTANCE` auto-cleanup on re-execute, and `writefile`/`readfile` JSON config persistence.
@@ -22,7 +23,7 @@ local Ryn = loadstring(game:HttpGet(
 local Window = Ryn:CreateWindow({
     Title = "RYN",
     Subtitle = "v" .. Ryn.Version,
-    ToggleKey = Enum.KeyCode.RightShift,
+    ToggleKey = Enum.KeyCode.Delete,
 })
 
 local MainTab = Window:AddTab({ Name = "Home", Icon = "Home" })
@@ -133,6 +134,9 @@ Ryn/
 | `Tab:Close()` / `Tab:Open()` | Closes or re-opens a browser tab dynamically. |
 | `Window:AddBookmark(cfg)` | Adds a compact pinned quick-action button in the nav strip (`Name`, `Icon`, `Tooltip`, `Callback`). |
 | `Window:Center()` | Centers the window inside the current viewport. |
+| `Window:SetTransparency(alpha)` | Adjusts window body, animated pixel background, and section translucency (`0..0.85`). |
+| `Window:SetToggleKey(keyCode)` | Changes the menu toggle keybind at runtime (default `Enum.KeyCode.Delete`). |
+| `Window:SetSize(w, h)` / `Window:ResetLayout()` | Resizes the window (`460x340`–`1100x800`) or resets default size, position, and transparency. |
 | `Tab:AddSubTab(cfg)` | Adds a sub-page pill below the breadcrumb bar (`ryn://tab/subtab`) with its own `AddSection`. |
 | `Tab:SetBadge(text, colorKey)` | Displays or clears a pixel badge on the browser tab. |
 | `Tab:SetDisabled(bool)` | Enables or disables interaction with the browser tab. |
