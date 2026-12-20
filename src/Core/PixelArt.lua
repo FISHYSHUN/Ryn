@@ -1,7 +1,8 @@
 --[[
     Ryn UI Library - Procedural Pixel Art Bitmap Engine (8x8 Sprites)
-    Defines 8x8 pixel icons, typography constants, renderPixelIcon(), and
-    createPixelBox() for 0px-radius double-bevel pixel frames.
+    Defines 8x8 pixel icons, typography constants, renderPixelIcon(),
+    createPixelBox(), createPixelGradient(), and high-FPS 128x128 OLED cave
+    + heartbeat glow background.
 ]]
 
 return function(Ryn)
@@ -352,8 +353,8 @@ return function(Ryn)
 
         local function applyPalette(theme)
             theme = theme or Ryn.Themes[Ryn.ActiveTheme] or {}
-            local startCol = typeof(startKey) == "Color3" and startKey or theme[startKey or "Accent"] or Color3.fromRGB(88, 214, 255)
-            local endCol = typeof(endKey) == "Color3" and endKey or theme[endKey or "GradientEnd"] or Color3.fromRGB(36, 42, 62)
+            local startCol = typeof(startKey) == "Color3" and startKey or theme[startKey or "Accent"] or Color3.fromRGB(242, 245, 255)
+            local endCol = typeof(endKey) == "Color3" and endKey or theme[endKey or "GradientEnd"] or Color3.fromRGB(35, 39, 52)
 
             local keypoints = {}
             for i = 0, bandCount - 1 do
@@ -374,9 +375,17 @@ return function(Ryn)
         return grad
     end
 
-    -- Animated 128x128 EditableImage pixel-art forest scene (~15 FPS) with pixel-grid fallback
-    local function createAnimatedPixelBg(parent, cols, rows, zIndex)
+    -- Zero-per-frame-WritePixelsBuffer 128x128 OLED Black Cave + Heartbeat White Glow
+    local function createAnimatedPixelBg(parent, _cols, _rows, zIndex)
         zIndex = zIndex or 10
+
+        local bgContainer = create("Frame", {
+            Name = "AnimatedPixelBg",
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 1),
+            ClipsDescendants = true,
+            ZIndex = zIndex,
+        }, parent)
 
         local AssetService = nil
         if Services.getService then
@@ -385,404 +394,273 @@ return function(Ryn)
             end)
         end
 
-        local okImg, editableImg = false, nil
-        if AssetService and typeof(AssetService.CreateEditableImage) == "function" then
-            okImg, editableImg = pcall(function()
-                return AssetService:CreateEditableImage({ Size = Vector2.new(128, 128) })
-            end)
-        end
-
-        local hasBuffer = typeof(buffer) == "table"
+        local canEditable = AssetService
+            and typeof(AssetService.CreateEditableImage) == "function"
+            and typeof(buffer) == "table"
             and typeof(buffer.create) == "function"
             and typeof(buffer.writeu32) == "function"
             and typeof(bit32) == "table"
 
-        if okImg and editableImg and hasBuffer then
-            local W, H = 128, 128
-            local buf = buffer.create(W * H * 4)
+        local caveImg, glowImg = nil, nil
+        if canEditable then
+            local ok1, img1 = pcall(function()
+                return AssetService:CreateEditableImage({ Size = Vector2.new(128, 128) })
+            end)
+            local ok2, img2 = pcall(function()
+                return AssetService:CreateEditableImage({ Size = Vector2.new(128, 128) })
+            end)
+            if ok1 and img1 and ok2 and img2 then
+                caveImg = img1
+                glowImg = img2
+            else
+                if ok1 and img1 then pcall(function() img1:Destroy() end) end
+                if ok2 and img2 then pcall(function() img2:Destroy() end) end
+            end
+        end
 
-            local imgLabel = create("ImageLabel", {
-                Name = "AnimatedPixelBg",
+        local baseAlpha = 0.25
+        local enabled = true
+
+        local function heartbeatPulse(t)
+            local phase = (t % 1.25) / 1.25
+            if phase < 0.14 then
+                return math.sin((phase / 0.14) * math.pi)
+            elseif phase >= 0.18 and phase < 0.34 then
+                return 0.78 * math.sin(((phase - 0.18) / 0.16) * math.pi)
+            elseif phase >= 0.34 then
+                local u = (phase - 0.34) / 0.66
+                return 0.18 * (1 - u) * (1 - u)
+            end
+            return 0.08
+        end
+
+        if caveImg and glowImg then
+            local W, H = 128, 128
+            local caveBuf = buffer.create(W * H * 4)
+            local glowBuf = buffer.create(W * H * 4)
+
+            local BAYER_4X4 = {
+                {  0 / 16,  8 / 16,  2 / 16, 10 / 16 },
+                { 12 / 16,  4 / 16, 14 / 16,  6 / 16 },
+                {  3 / 16, 11 / 16,  1 / 16,  9 / 16 },
+                { 15 / 16,  7 / 16, 13 / 16,  5 / 16 },
+            }
+
+            local function packRGBA(r, g, b, a)
+                return bit32.bor(r, bit32.lshift(g, 8), bit32.lshift(b, 16), bit32.lshift(a, 24))
+            end
+
+            -- Bake ONCE: OLED-black cavern with jagged stalactites, basalt walls, Bayer 4x4 obsidian depth, and floor
+            local oledBlack = packRGBA(0, 0, 0, 255)
+            for y = 0, H - 1 do
+                local bayerRow = BAYER_4X4[(y % 4) + 1]
+                for x = 0, W - 1 do
+                    local bayer = bayerRow[(x % 4) + 1]
+                    local idx = (y * W + x) * 4
+
+                    -- Jagged stalactite ceiling profile
+                    local stalactiteH = 10
+                        + math.floor(14 * math.abs(math.sin(x * 0.19)))
+                        + math.floor(8 * math.abs(math.cos(x * 0.43 + 1.2)))
+                        + ((x * 7) % 5)
+
+                    -- Stepped basalt walls on left and right
+                    local leftWall = 12 + math.floor(6 * math.sin(y * 0.11)) + ((y * 3) % 4)
+                    local rightWall = 115 - math.floor(6 * math.cos(y * 0.12)) - ((y * 5) % 4)
+
+                    -- Dark cavern floor
+                    local floorY = 116 + ((x * 3) % 3)
+
+                    local isRock = (y < stalactiteH) or (x < leftWall) or (x > rightWall) or (y >= floorY)
+                    local packed = oledBlack
+
+                    if isRock then
+                        -- Edge rim vs deep rock using Bayer 4x4 obsidian shading
+                        local distEdge = math.min(
+                            math.abs(y - stalactiteH),
+                            math.abs(x - leftWall),
+                            math.abs(x - rightWall),
+                            math.abs(y - floorY)
+                        )
+                        local shade = math.clamp(1 - distEdge / 18, 0, 1)
+                        local q = math.clamp(shade + (bayer - 0.5) * 0.35, 0, 1)
+                        local band = math.floor(q * 3 + 0.5) / 3
+                        local r = math.floor(band * 20)
+                        local g = math.floor(band * 22)
+                        local b = math.floor(band * 29)
+                        packed = packRGBA(r, g, b, 255)
+                    else
+                        -- Subtle Bayer-dithered obsidian depth near walls
+                        local wallDist = math.min(x - leftWall, rightWall - x, y - stalactiteH)
+                        if wallDist < 16 then
+                            local depth = math.clamp(1 - wallDist / 16, 0, 1)
+                            if depth + (bayer - 0.5) * 0.4 > 0.65 then
+                                packed = packRGBA(6, 7, 10, 255)
+                            end
+                        end
+                    end
+
+                    buffer.writeu32(caveBuf, idx, packed)
+                end
+            end
+            caveImg:WritePixelsBuffer(Vector2.zero, Vector2.new(W, H), caveBuf)
+
+            -- Bake ONCE: Bayer 4x4 dithered radial white light centered at bottom center (64, 114)
+            local cx, cy = 64, 114
+            local maxR = 86
+            for y = 0, H - 1 do
+                local bayerRow = BAYER_4X4[(y % 4) + 1]
+                for x = 0, W - 1 do
+                    local bayer = bayerRow[(x % 4) + 1]
+                    local idx = (y * W + x) * 4
+
+                    local dx = x - cx
+                    local dy = (y - cy) * 1.12
+                    local dist = math.sqrt(dx * dx + dy * dy)
+                    local falloff = math.clamp(1 - dist / maxR, 0, 1)
+                    local curved = falloff * falloff
+
+                    local dithered = math.clamp(curved + (bayer - 0.5) * 0.16, 0, 1)
+                    local band = math.floor(dithered * 7 + 0.5) / 7
+                    local a = math.floor(band * 220)
+                    local packed
+                    if a <= 4 then
+                        packed = packRGBA(0, 0, 0, 0)
+                    elseif band > 0.72 then
+                        packed = packRGBA(255, 255, 255, a)
+                    else
+                        packed = packRGBA(242, 245, 255, a)
+                    end
+                    buffer.writeu32(glowBuf, idx, packed)
+                end
+            end
+            glowImg:WritePixelsBuffer(Vector2.zero, Vector2.new(W, H), glowBuf)
+
+            local caveLabel = create("ImageLabel", {
+                Name = "CaveLayer",
                 BackgroundTransparency = 1,
                 Size = UDim2.fromScale(1, 1),
                 ScaleType = Enum.ScaleType.Stretch,
                 ResampleMode = Enum.ResamplerMode.Pixelated,
-                ImageTransparency = 0.25,
+                ImageTransparency = baseAlpha,
                 ZIndex = zIndex,
-            }, parent)
+            }, bgContainer)
 
-            local okContent = pcall(function()
-                imgLabel.ImageContent = Content.fromObject(editableImg)
-            end)
-            if not okContent then
-                pcall(function()
-                    imgLabel:Destroy()
-                end)
-                pcall(function()
-                    editableImg:Destroy()
-                end)
-                editableImg = nil
-            end
+            local glowLabel = create("ImageLabel", {
+                Name = "HeartbeatGlowLayer",
+                BackgroundTransparency = 1,
+                AnchorPoint = Vector2.new(0.5, 1),
+                Position = UDim2.fromScale(0.5, 1),
+                Size = UDim2.fromScale(1, 1),
+                ScaleType = Enum.ScaleType.Stretch,
+                ResampleMode = Enum.ResamplerMode.Pixelated,
+                ImageTransparency = baseAlpha,
+                ZIndex = zIndex + 1,
+            }, bgContainer)
 
-            if editableImg then
-                local BAYER_4X4 = {
-                    {  0 / 16,  8 / 16,  2 / 16, 10 / 16 },
-                    { 12 / 16,  4 / 16, 14 / 16,  6 / 16 },
-                    {  3 / 16, 11 / 16,  1 / 16,  9 / 16 },
-                    { 15 / 16,  7 / 16, 13 / 16,  5 / 16 },
-                }
+            local okC1 = pcall(function() caveLabel.ImageContent = Content.fromObject(caveImg) end)
+            local okC2 = pcall(function() glowLabel.ImageContent = Content.fromObject(glowImg) end)
 
-                local function packRGBA(r, g, b, a)
-                    return bit32.bor(r, bit32.lshift(g, 8), bit32.lshift(b, 16), bit32.lshift(a, 24))
-                end
-
-                local function colorToRGB(col)
-                    return math.clamp(math.floor(col.R * 255 + 0.5), 0, 255),
-                        math.clamp(math.floor(col.G * 255 + 0.5), 0, 255),
-                        math.clamp(math.floor(col.B * 255 + 0.5), 0, 255)
-                end
-
-                -- Deterministic twinkling stars in upper sky
-                local stars = {}
-                for i = 1, 28 do
-                    local sx = (i * 37 + 11) % W
-                    local sy = 3 + ((i * 23 + 5) % 52)
-                    table.insert(stars, { x = sx, y = sy, phase = i * 0.9, speed = 1.6 + (i % 4) * 0.5 })
-                end
-
-                -- ~14 glowing drifting emerald/gold fireflies
-                local fireflies = {}
-                for i = 1, 14 do
-                    table.insert(fireflies, {
-                        x = ((i * 29 + 7) % (W - 8)) + 4,
-                        y = 58 + ((i * 19 + 3) % 52),
-                        vx = ((i % 2 == 0) and 1 or -1) * (2.5 + (i % 3) * 1.1),
-                        vy = ((i % 3 == 0) and -1 or 1) * (1.2 + (i % 2) * 0.8),
-                        phase = i * 0.75,
-                        isGold = (i % 3 == 0),
-                    })
-                end
-
-                -- Pine tree silhouettes (back & front layers)
-                local backTrees = {}
-                for x = 0, W - 1, 14 do
-                    table.insert(backTrees, { cx = x + 5, h = 42 + ((x * 13) % 24), w = 9 + ((x * 7) % 4) })
-                end
-                local frontTrees = {}
-                for x = 4, W - 1, 19 do
-                    table.insert(frontTrees, { cx = x + 4, h = 54 + ((x * 17) % 26), w = 11 + ((x * 5) % 5) })
-                end
-
-                local function inPineTree(px, py, cx, baseH, halfW, sway)
-                    local topY = 114 - baseH
-                    if py < topY or py > 114 then
-                        return false
-                    end
-                    local relY = py - topY
-                    -- Tiered pine boughs (3 overlapping cones)
-                    local tier = math.floor(relY / math.max(1, baseH / 3))
-                    local tierLocal = relY - tier * (baseH / 3)
-                    local swayOffset = sway * (1 - relY / baseH)
-                    local maxHalf = (tier * 2.2 + tierLocal * 0.42) * (halfW / 12)
-                    return math.abs(px - (cx + swayOffset)) <= maxHalf
-                end
-
-                local enabled = true
-                local accum = 0
+            if okC1 and okC2 then
                 local timeAcc = 0
-
-                local function renderScene(t)
-                    local theme = Ryn.Themes[Ryn.ActiveTheme] or {}
-                    local skyTop = theme.OuterBorder or Color3.fromRGB(6, 11, 8)
-                    local skyMid = theme.WindowBg or Color3.fromRGB(12, 22, 16)
-                    local skyHoriz = theme.TabActive or Color3.fromRGB(24, 44, 31)
-                    local accentDark = theme.AccentDark or Color3.fromRGB(44, 128, 72)
-                    local accent = theme.Accent or Color3.fromRGB(92, 224, 138)
-                    local accentAlt = theme.AccentAlt or Color3.fromRGB(144, 238, 112)
-                    local goldCol = theme.Warning or Color3.fromRGB(245, 198, 86)
-                    local starCol = theme.Text or Color3.fromRGB(232, 248, 236)
-
-                    local backTreeCol = skyMid:Lerp(skyTop, 0.35)
-                    local frontTreeCol = skyTop:Lerp(skyMid, 0.18)
-                    local mistCol = skyHoriz:Lerp(accentDark, 0.32)
-                    local floorDark = skyTop:Lerp(skyMid, 0.45)
-                    local floorMoss = skyHoriz:Lerp(accentDark, 0.42)
-
-                    local skyR0, skyG0, skyB0 = colorToRGB(skyTop)
-                    local skyR1, skyG1, skyB1 = colorToRGB(skyMid)
-                    local skyR2, skyG2, skyB2 = colorToRGB(skyHoriz)
-                    local mistR, mistG, mistB = colorToRGB(mistCol)
-                    local btR, btG, btB = colorToRGB(backTreeCol)
-                    local ftR, ftG, ftB = colorToRGB(frontTreeCol)
-                    local flDR, flDG, flDB = colorToRGB(floorDark)
-                    local flMR, flMG, flMB = colorToRGB(floorMoss)
-
-                    local backTreePacked = packRGBA(btR, btG, btB, 255)
-                    local frontTreePacked = packRGBA(ftR, ftG, ftB, 255)
-
-                    for y = 0, H - 1 do
-                        local yNorm = y / (H - 1)
-                        local bayerRow = BAYER_4X4[(y % 4) + 1]
-                        for x = 0, W - 1 do
-                            local bayer = bayerRow[(x % 4) + 1]
-                            local idx = (y * W + x) * 4
-                            local packed
-
-                            if y >= 114 then
-                                -- Mossy forest floor with grass dither
-                                local grassWave = ((x * 7 + y * 3) % 5 == 0) or (y == 114 and (x % 3 == 0))
-                                local d = (y - 114) / 14
-                                local q = math.clamp(d + (bayer - 0.5) * 0.35, 0, 1)
-                                if grassWave and q < 0.6 then
-                                    packed = packRGBA(flMR, flMG, flMB, 255)
-                                else
-                                    local r = math.floor(flMR + (flDR - flMR) * q)
-                                    local g = math.floor(flMG + (flDG - flMG) * q)
-                                    local b = math.floor(flMB + (flDB - flMB) * q)
-                                    packed = packRGBA(r, g, b, 255)
-                                end
-                            else
-                                -- 4x4 Bayer dithered twilight sky (6 quantized bands)
-                                local skyDither = math.clamp(yNorm * 1.1 + (bayer - 0.5) * 0.18, 0, 1)
-                                local band = math.floor(skyDither * 5 + 0.5) / 5
-                                local r, g, b
-                                if band <= 0.5 then
-                                    local u = band * 2
-                                    r = math.floor(skyR0 + (skyR1 - skyR0) * u)
-                                    g = math.floor(skyG0 + (skyG1 - skyG0) * u)
-                                    b = math.floor(skyB0 + (skyB1 - skyB0) * u)
-                                else
-                                    local u = (band - 0.5) * 2
-                                    r = math.floor(skyR1 + (skyR2 - skyR1) * u)
-                                    g = math.floor(skyG1 + (skyG2 - skyG1) * u)
-                                    b = math.floor(skyB1 + (skyB2 - skyB1) * u)
-                                end
-
-                                -- Drifting pixel mist bands (y = 66..102)
-                                if y >= 66 and y <= 104 then
-                                    local mistWave = 0.5 + 0.5 * math.sin(x * 0.07 - t * 0.9 + y * 0.12)
-                                    local mistMask = 1 - math.abs(y - 85) / 20
-                                    if mistWave * mistMask + (bayer - 0.5) * 0.3 > 0.55 then
-                                        r = math.floor(r * 0.6 + mistR * 0.4)
-                                        g = math.floor(g * 0.6 + mistG * 0.4)
-                                        b = math.floor(b * 0.6 + mistB * 0.4)
-                                    end
-                                end
-
-                                packed = packRGBA(r, g, b, 255)
-
-                                -- Back pine tree layer
-                                local hitBack = false
-                                for i, tree in ipairs(backTrees) do
-                                    local sway = math.sin(t * 0.8 + i * 0.7) * 0.9
-                                    if inPineTree(x, y, tree.cx, tree.h, tree.w, sway) then
-                                        packed = backTreePacked
-                                        hitBack = true
-                                        break
-                                    end
-                                end
-
-                                -- Foreground pine tree layer
-                                if not hitBack or y > 68 then
-                                    for i, tree in ipairs(frontTrees) do
-                                        local sway = math.sin(t * 1.3 + i * 1.1) * 1.3
-                                        if inPineTree(x, y, tree.cx, tree.h, tree.w, sway) then
-                                            packed = frontTreePacked
-                                            break
-                                        end
-                                    end
-                                end
-                            end
-
-                            buffer.writeu32(buf, idx, packed)
-                        end
-                    end
-
-                    -- Twinkling pixel stars
-                    local stR, stG, stB = colorToRGB(starCol)
-                    for _, s in ipairs(stars) do
-                        local pulse = 0.5 + 0.5 * math.sin(t * s.speed + s.phase)
-                        if pulse > 0.35 then
-                            local idx = (s.y * W + s.x) * 4
-                            local existing = buffer.readu32(buf, idx)
-                            if existing ~= backTreePacked and existing ~= frontTreePacked then
-                                local mix = pulse
-                                local r = math.floor(skyR1 + (stR - skyR1) * mix)
-                                local g = math.floor(skyG1 + (stG - skyG1) * mix)
-                                local b = math.floor(skyB1 + (stB - skyB1) * mix)
-                                buffer.writeu32(buf, idx, packRGBA(r, g, b, 255))
-                            end
-                        end
-                    end
-
-                    -- Glowing drifting fireflies
-                    local acR, acG, acB = colorToRGB(accent)
-                    local alR, alG, alB = colorToRGB(accentAlt)
-                    local gdR, gdG, gdB = colorToRGB(goldCol)
-                    for _, f in ipairs(fireflies) do
-                        local fx = math.floor((f.x + f.vx * t) % W)
-                        local fy = math.floor(f.y + math.sin(t * 1.4 + f.phase) * 4)
-                        local glow = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(t * 3.1 + f.phase))
-                        local cr, cg, cb = acR, acG, acB
-                        if f.isGold then
-                            cr, cg, cb = gdR, gdG, gdB
-                        elseif glow > 0.75 then
-                            cr, cg, cb = alR, alG, alB
-                        end
-                        if fx >= 1 and fx < W - 1 and fy >= 1 and fy < H - 1 then
-                            local coreR = math.min(255, math.floor(cr * glow + 40))
-                            local coreG = math.min(255, math.floor(cg * glow + 40))
-                            local coreB = math.min(255, math.floor(cb * glow + 40))
-                            buffer.writeu32(buf, (fy * W + fx) * 4, packRGBA(coreR, coreG, coreB, 255))
-                            local haloPacked = packRGBA(math.floor(cr * 0.45), math.floor(cg * 0.45), math.floor(cb * 0.45), 255)
-                            buffer.writeu32(buf, (fy * W + (fx - 1)) * 4, haloPacked)
-                            buffer.writeu32(buf, (fy * W + (fx + 1)) * 4, haloPacked)
-                            buffer.writeu32(buf, ((fy - 1) * W + fx) * 4, haloPacked)
-                            buffer.writeu32(buf, ((fy + 1) * W + fx) * 4, haloPacked)
-                        end
-                    end
-
-                    editableImg:WritePixelsBuffer(Vector2.zero, Vector2.new(W, H), buf)
+                local function applyHeartbeat(pulse)
+                    caveLabel.ImageTransparency = baseAlpha
+                    glowLabel.ImageTransparency = math.clamp(baseAlpha + (1 - baseAlpha) * (0.52 - pulse * 0.50), 0, 1)
+                    local scale = 1 + pulse * 0.08
+                    glowLabel.Size = UDim2.fromScale(scale, scale)
                 end
 
-                renderScene(0)
+                applyHeartbeat(0)
 
                 local conn = track(RunService.RenderStepped:Connect(function(dt)
-                    if not enabled or not imgLabel.Parent then
+                    if not enabled or not bgContainer.Parent then
                         return
                     end
-                    accum += dt
-                    if accum >= 0.065 then
-                        timeAcc += accum
-                        accum = 0
-                        renderScene(timeAcc)
-                    end
+                    timeAcc += dt
+                    applyHeartbeat(heartbeatPulse(timeAcc))
                 end))
 
                 return {
-                    Frame = imgLabel,
+                    Frame = bgContainer,
                     SetEnabled = function(_, state)
                         enabled = state ~= false
-                        imgLabel.Visible = enabled
+                        bgContainer.Visible = enabled
                     end,
                     SetAlpha = function(_, alpha)
-                        imgLabel.ImageTransparency = math.clamp(tonumber(alpha) or 0.25, 0, 1)
+                        baseAlpha = math.clamp(tonumber(alpha) or 0.25, 0, 1)
+                        applyHeartbeat(heartbeatPulse(timeAcc))
                     end,
                     Destroy = function()
                         if conn then
                             conn:Disconnect()
                             conn = nil
                         end
-                        if editableImg then
-                            pcall(function()
-                                editableImg:Destroy()
-                            end)
-                            editableImg = nil
-                        end
-                        if imgLabel and imgLabel.Parent then
-                            imgLabel:Destroy()
+                        pcall(function() caveImg:Destroy() end)
+                        pcall(function() glowImg:Destroy() end)
+                        caveImg, glowImg = nil, nil
+                        if bgContainer and bgContainer.Parent then
+                            bgContainer:Destroy()
                         end
                     end,
                 }
             end
         end
 
-        -- Fallback pixel-grid renderer if EditableImage is unavailable
-        cols = cols or 22
-        rows = rows or 16
-
-        local bgFrame = create("Frame", {
-            Name = "AnimatedPixelBg",
-            BackgroundTransparency = 1,
+        -- Clean Frame fallback if EditableImage is unavailable
+        local fallbackBg = create("Frame", {
+            Name = "CaveFallback",
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+            BackgroundTransparency = baseAlpha,
             Size = UDim2.fromScale(1, 1),
-            ClipsDescendants = true,
             ZIndex = zIndex,
-        }, parent)
+        }, bgContainer)
 
-        local BAYER_2X2 = {
-            { 0 / 4, 2 / 4 },
-            { 3 / 4, 1 / 4 },
-        }
+        local fallbackGlow = create("Frame", {
+            Name = "HeartbeatGlowFallback",
+            BorderSizePixel = 0,
+            AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.fromScale(0.5, 1),
+            Size = UDim2.fromScale(0.6, 0.35),
+            BackgroundColor3 = Color3.fromRGB(242, 245, 255),
+            BackgroundTransparency = 0.75,
+            ZIndex = zIndex + 1,
+        }, bgContainer)
+        create("UIGradient", {
+            Rotation = -90,
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.2),
+                NumberSequenceKeypoint.new(1, 1),
+            }),
+        }, fallbackGlow)
 
-        local cells = {}
-        for y = 1, rows do
-            for x = 1, cols do
-                local cell = create("Frame", {
-                    BorderSizePixel = 0,
-                    Position = UDim2.fromScale((x - 1) / cols, (y - 1) / rows),
-                    Size = UDim2.fromScale(1 / cols, 1 / rows),
-                    ZIndex = zIndex,
-                }, bgFrame)
-                table.insert(cells, {
-                    Frame = cell,
-                    X = x,
-                    Y = y,
-                    Bayer = BAYER_2X2[((y - 1) % 2) + 1][((x - 1) % 2) + 1],
-                })
-            end
-        end
-
-        local enabled = true
-        local baseAlpha = 0.48
-        local accum = 0
-        local phase = 0
-
-        local function stepFrame(currentPhase)
-            local theme = Ryn.Themes[Ryn.ActiveTheme] or {}
-            local c0 = theme.WindowBg or Color3.fromRGB(18, 20, 28)
-            local c1 = theme.TabActive or Color3.fromRGB(28, 32, 46)
-            local accentTint = c1:Lerp(theme.AccentDark or Color3.fromRGB(42, 128, 168), 0.28)
-
-            for _, item in ipairs(cells) do
-                local wave = 0.5 + 0.5 * math.sin((item.X / cols + item.Y / rows) * math.pi * 1.4 - currentPhase)
-                local dithered = math.clamp(wave + (item.Bayer - 0.375) * 0.22, 0, 1)
-                local band = math.floor(dithered * 5 + 0.5) / 5
-                if band <= 0.5 then
-                    item.Frame.BackgroundColor3 = c0:Lerp(c1, band * 2)
-                else
-                    item.Frame.BackgroundColor3 = c1:Lerp(accentTint, (band - 0.5) * 2)
-                end
-                if baseAlpha <= 0 then
-                    item.Frame.BackgroundTransparency = 0
-                elseif baseAlpha >= 1 then
-                    item.Frame.BackgroundTransparency = 1
-                else
-                    item.Frame.BackgroundTransparency = math.clamp(baseAlpha - 0.10 + (1 - band) * 0.24, 0, 1)
-                end
-            end
-        end
-
-        stepFrame(0)
-
+        local timeAcc = 0
         local conn = track(RunService.RenderStepped:Connect(function(dt)
-            if not enabled or not bgFrame.Parent then
+            if not enabled or not bgContainer.Parent then
                 return
             end
-            accum += dt
-            if accum >= 0.065 then
-                phase += accum * 0.55
-                accum = 0
-                stepFrame(phase)
-            end
+            timeAcc += dt
+            local pulse = heartbeatPulse(timeAcc)
+            fallbackGlow.BackgroundTransparency = math.clamp(baseAlpha + (1 - baseAlpha) * (0.78 - pulse * 0.45), 0, 1)
         end))
 
         return {
-            Frame = bgFrame,
+            Frame = bgContainer,
             SetEnabled = function(_, state)
                 enabled = state ~= false
-                bgFrame.Visible = enabled
+                bgContainer.Visible = enabled
             end,
             SetAlpha = function(_, alpha)
-                baseAlpha = math.clamp(tonumber(alpha) or 0.48, 0, 1)
-                stepFrame(phase)
+                baseAlpha = math.clamp(tonumber(alpha) or 0.25, 0, 1)
+                fallbackBg.BackgroundTransparency = baseAlpha
             end,
             Destroy = function()
                 if conn then
                     conn:Disconnect()
                     conn = nil
                 end
-                if bgFrame and bgFrame.Parent then
-                    bgFrame:Destroy()
+                if bgContainer and bgContainer.Parent then
+                    bgContainer:Destroy()
                 end
             end,
         }

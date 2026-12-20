@@ -1106,8 +1106,8 @@ local ThemeSec = SettingsTab:AddSection({ Name = "Pixel Theme", Side = "Left" })
 ThemeSec:AddDropdown({
     Name = "Active Theme",
     Flag = "Theme",
-    Values = { "RynForest", "RynDark", "GameBoy", "Cyberpunk", "Crimson", "Midnight" },
-    Default = "RynForest",
+    Values = { "RynCave", "RynForest", "RynDark", "GameBoy", "Cyberpunk", "Crimson", "Midnight" },
+    Default = "RynCave",
     Callback = function(themeName)
         Ryn:SetTheme(themeName)
     end,
