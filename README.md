@@ -38,6 +38,24 @@ Sec:AddToggle({
 })
 ```
 
+### Option 2: Run the Built-in Demo Showcase
+
+Run `Loader.lua` with `Demo = true` to load Ryn and launch [examples/Example.lua](examples/Example.lua) automatically:
+
+```lua
+loadstring(game:HttpGet(
+    "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
+))({ Demo = true })
+```
+
+Or execute [examples/Example.lua](examples/Example.lua) directly:
+
+```lua
+loadstring(game:HttpGet(
+    "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/examples/Example.lua"
+))()
+```
+
 You can also pass runtime overrides to `Loader.lua` without editing the file:
 
 ```lua
@@ -48,14 +66,15 @@ local Ryn = loadstring(game:HttpGet(
     RepoName = "Ryn",
     Branch = "main",
     PreferLocal = false,
+    Demo = false,
 })
 ```
 
-### Option 2: Local Potassium Workspace
+### Option 3: Local Potassium Workspace
 
 ```lua
 -- Uses Loader.lua (checks local workspace files first, falls back to GitHub)
-local Ryn = loadstring(readfile("Loader.lua"))()
+local Ryn = loadstring(readfile("Loader.lua"))({ PreferLocal = true })
 
 -- Or load directly via src/init.lua when all src/ files are in your workspace
 local Ryn = loadstring(readfile("src/init.lua"))()
@@ -80,9 +99,11 @@ Ryn/
     │   ├── PixelArt.lua        # Procedural 8x8 bitmap icon renderer
     │   └── Config.lua          # JSON config persistence (SaveConfig / LoadConfig)
     └── UI/
-        ├── Notifications.lua   # Bottom-right pixel toast notifications
+        ├── Notifications.lua   # Bottom-right pixel toast notifications (max 5 stacked + flash)
         ├── Watermark.lua       # Live FPS/Ping pixel HUD bar
-        └── Window.lua          # Browser-tabbed window, sections, controls, and overlay popups
+        ├── KeybindList.lua     # Draggable active keybind HUD overlay
+        ├── Dialog.lua          # Modal dialog overlay with backdrop dim & Escape dismiss
+        └── Window.lua          # Browser-tabbed window, sub-tabs, controls, and overlay popups
 ```
 
 ## Potassium Setup
@@ -102,19 +123,35 @@ Ryn/
 | :--- | :--- |
 | `Ryn:CreateWindow(cfg)` | Creates the main pixel-art browser window (`Title`, `Subtitle`, `Icon`, `Size`, `ToggleKey`, `UrlPrefix`). |
 | `Window:AddTab(cfg)` | Adds a browser tab button with a pixel icon (`Name`, `Icon`). |
+| `Window:AddBookmark(cfg)` | Adds a compact pinned quick-action button in the nav strip (`Name`, `Icon`, `Tooltip`, `Callback`). |
+| `Window:Center()` | Centers the window inside the current viewport. |
+| `Tab:AddSubTab(cfg)` | Adds a sub-page pill below the breadcrumb bar (`ryn://tab/subtab`) with its own `AddSection`. |
+| `Tab:SetBadge(text, colorKey)` | Displays or clears a pixel badge on the browser tab. |
+| `Tab:SetDisabled(bool)` | Enables or disables interaction with the browser tab. |
 | `Tab:AddSection(cfg)` | Adds a 2-column pixel-bordered groupbox (`Name`, `Side`: `"Left"` or `"Right"`). |
 | `Section:AddLabel(text)` | Adds a mutable text label (`:SetText(text)`). |
 | `Section:AddDivider()` | Adds a 1px pixel divider line. |
-| `Section:AddButton(cfg)` | Adds a clickable pixel button (`Name`, `Callback`). |
-| `Section:AddToggle(cfg)` | Adds a pixel switch (`Name`, `Flag`, `Default`, `Callback`). |
-| `Section:AddSlider(cfg)` | Adds a stepped pixel slider (`Name`, `Flag`, `Min`, `Max`, `Increment`, `Suffix`, `Default`, `Callback`). |
-| `Section:AddDropdown(cfg)` | Adds a single or multi-select overlay dropdown (`Name`, `Flag`, `Values`, `Multi`, `Default`, `Callback`). |
-| `Section:AddKeybind(cfg)` | Adds a keyboard keybind picker (`Name`, `Flag`, `Default`, `Callback`). |
-| `Section:AddInput(cfg)` | Adds a pixel text input (`Name`, `Flag`, `Placeholder`, `Default`, `Callback`). |
-| `Section:AddColorPicker(cfg)` | Adds an overlay HSV color picker (`Name`, `Flag`, `Default`, `Callback`). |
+| `Section:AddButton(cfg)` | Adds a clickable pixel button (`Name`, `Tooltip`, `Callback`). |
+| `Section:AddToggle(cfg)` | Adds a pixel switch (`Name`, `Flag`, `Default`, `Tooltip`, `Callback`); supports `:AddKeybind(cfg)` and `:AddColorPicker(cfg)`. |
+| `Section:AddSlider(cfg)` | Adds a stepped pixel slider with `+/-` nudge buttons and click-to-type input (`Name`, `Flag`, `Min`, `Max`, `Increment`, `Suffix`, `Default`, `Tooltip`, `Callback`). |
+| `Section:AddDropdown(cfg)` | Adds a single or multi-select overlay dropdown (`Name`, `Flag`, `Values`, `Multi`, `Default`, `Tooltip`, `Callback`). |
+| `Section:AddKeybind(cfg)` | Adds a keyboard keybind picker (`Name`, `Flag`, `Default`, `Tooltip`, `Callback`). |
+| `Section:AddInput(cfg)` | Adds a pixel text input (`Name`, `Flag`, `Placeholder`, `Default`, `Tooltip`, `Callback`). |
+| `Section:AddColorPicker(cfg)` | Adds an overlay HSV color picker with `[Copy]`, `[Paste]`, and `[Rainbow]` (`Name`, `Flag`, `Default`, `Tooltip`, `Callback`). |
+| `Section:AddProgressBar(cfg)` | Adds a stepped pixel progress bar (`:Set(val, max, customLabel)`). |
+| `Section:AddStatus(cfg)` | Adds a live status row with colored pixel LED (`:SetStatus(text, type)`). |
+| `Section:AddLogBox(cfg)` | Adds a scrollable monospace log box (`:Log(msg, level)`, `:Clear()`). |
 | `Ryn:Notify(cfg)` | Displays a bottom-right pixel toast notification (`Title`, `Content`, `Type`, `Duration`). |
 | `Ryn:CreateWatermark(cfg)` | Creates a live FPS/Ping pixel HUD bar (`Title`, `Visible`). |
-| `Ryn:SetTheme(name)` | Switches the active theme (`"RynDark"`, `"GameBoy"`, `"Cyberpunk"`, `"Crimson"`). |
+| `Ryn:CreateKeybindList(cfg)` | Creates a draggable active keybinds HUD overlay (`Title`, `Visible`, `:Update`, `:Refresh`, `:Destroy`). |
+| `Ryn:Dialog(cfg)` | Opens a modal overlay with backdrop dim, icon, `Title`, `Content`, `Buttons`, and `Escape` dismiss. |
+| `Ryn:SetTheme(name)` | Switches the active theme (`"RynDark"`, `"GameBoy"`, `"Cyberpunk"`, `"Crimson"`, or custom). |
+| `Ryn:RegisterTheme(name, palette)` | Registers a custom color palette theme. |
+| `Ryn:ExportTheme(name)` | Exports a theme palette table. |
 | `Ryn:SaveConfig(folder, name)` | Saves `Ryn.Options` to JSON via executor filesystem APIs. |
 | `Ryn:LoadConfig(folder, name)` | Loads `Ryn.Options` from JSON. |
+| `Ryn:ListConfigs(folder)` | Lists saved config names in `folder`. |
+| `Ryn:DeleteConfig(folder, name)` | Deletes a saved config file from `folder`. |
+| `Ryn:SetAutoLoad(folder, name)` | Sets the auto-load config name for `folder`. |
+| `Ryn:LoadAutoLoad(folder)` | Loads the configured auto-load config if present. |
 | `Ryn:Unload()` | Disconnects all tracked listeners and destroys the GUI. |

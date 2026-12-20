@@ -69,5 +69,90 @@ return function(Ryn)
         return true
     end
 
+    function Ryn:ListConfigs(folder)
+        folder = folder or "RynConfigs"
+        if typeof(listfiles) ~= "function" or typeof(isfolder) ~= "function" then
+            return {}
+        end
+        if not isfolder(folder) then
+            return {}
+        end
+
+        local ok, files = pcall(listfiles, folder)
+        if not ok or type(files) ~= "table" then
+            return {}
+        end
+
+        local configs = {}
+        for _, filePath in ipairs(files) do
+            local normalized = tostring(filePath):gsub("\\", "/")
+            local fileName = normalized:match("([^/]+)$")
+            if fileName and fileName:sub(-5) == ".json" then
+                table.insert(configs, fileName:sub(1, -6))
+            end
+        end
+        table.sort(configs)
+        return configs
+    end
+
+    function Ryn:DeleteConfig(folder, name)
+        if not hasFS() or typeof(delfile) ~= "function" then
+            return false
+        end
+        folder = folder or "RynConfigs"
+        name = name or "default"
+        local path = folder .. "/" .. name .. ".json"
+        if not isfile(path) then
+            self:Notify({ Title = "Config", Content = "File not found: " .. name, Type = "Warning" })
+            return false
+        end
+        local ok = pcall(delfile, path)
+        if ok then
+            self:Notify({ Title = "Config Deleted", Content = name .. ".json", Type = "Info" })
+        end
+        return ok
+    end
+
+    function Ryn:SetAutoLoad(folder, name)
+        if not hasFS() then
+            return false
+        end
+        folder = folder or "RynConfigs"
+        if typeof(isfolder) == "function" and typeof(makefolder) == "function" and not isfolder(folder) then
+            makefolder(folder)
+        end
+        local autoPath = folder .. "/_autoload.txt"
+        if not name or name == "" then
+            if typeof(delfile) == "function" and isfile(autoPath) then
+                pcall(delfile, autoPath)
+            end
+            self:Notify({ Title = "AutoLoad", Content = "Cleared.", Type = "Info" })
+            return true
+        end
+        writefile(autoPath, tostring(name))
+        self:Notify({ Title = "AutoLoad Set", Content = tostring(name), Type = "Success" })
+        return true
+    end
+
+    function Ryn:LoadAutoLoad(folder)
+        if not hasFS() then
+            return false
+        end
+        folder = folder or "RynConfigs"
+        local autoPath = folder .. "/_autoload.txt"
+        if not isfile(autoPath) then
+            return false
+        end
+        local ok, raw = pcall(readfile, autoPath)
+        if not ok or type(raw) ~= "string" then
+            return false
+        end
+        local name = raw:match("^%s*(.-)%s*$")
+        if name == "" then
+            return false
+        end
+        return self:LoadConfig(folder, name)
+    end
+
     return Ryn
 end

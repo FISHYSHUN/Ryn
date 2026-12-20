@@ -1,12 +1,18 @@
 --[[
     Ryn UI Library — Potassium Primary Loader
-    Fetches modular Ryn Luau files from GitHub (with optional local readfile fallback),
-    caches compiled modules, executes them in dependency order, and returns Ryn.
+    Fetches modular Ryn Luau files from GitHub (with multi-method HTTP fallback
+    and optional local readfile fallback), caches compiled modules, executes
+    them in dependency order, and returns Ryn.
 
     Usage (GitHub):
         local Ryn = loadstring(game:HttpGet(
             "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
         ))()
+
+    Usage (GitHub with Demo showcase):
+        loadstring(game:HttpGet(
+            "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
+        ))({ Demo = true })
 
     Usage (GitHub with runtime overrides):
         local Ryn = loadstring(game:HttpGet(
@@ -16,10 +22,11 @@
             RepoName = "Ryn",
             Branch = "main",
             PreferLocal = false,
+            Demo = false,
         })
 
     Usage (Local Potassium workspace):
-        local Ryn = loadstring(readfile("Loader.lua"))()
+        local Ryn = loadstring(readfile("Loader.lua"))({ PreferLocal = true })
 ]]
 
 local Overrides = ...
@@ -28,8 +35,9 @@ local Config = {
     RepoOwner = "FISHYSHUN",
     RepoName = "Ryn",
     Branch = "main",
-    PreferLocal = true, -- Checks local workspace via isfile/readfile before fetching from GitHub
-    UseCache = true,    -- Caches compiled module factories in memory
+    PreferLocal = false, -- Set true to check local workspace via isfile/readfile before GitHub
+    UseCache = true,     -- Caches compiled module factories in memory
+    Demo = false,        -- Set true to automatically fetch and run examples/Example.lua
 }
 
 if type(Overrides) == "table" then
@@ -48,10 +56,20 @@ local MODULE_ORDER = {
     "src/Core/Config.lua",
     "src/UI/Notifications.lua",
     "src/UI/Watermark.lua",
+    "src/UI/KeybindList.lua",
+    "src/UI/Dialog.lua",
     "src/UI/Window.lua",
 }
 
 local ModuleCache = {}
+
+local function failWithWarn(message)
+    local formatted = "[Ryn Loader] " .. tostring(message)
+    if typeof(warn) == "function" then
+        warn(formatted)
+    end
+    error(formatted, 2)
+end
 
 local function buildRawUrl(path)
     return string.format(
@@ -86,23 +104,59 @@ local function tryReadLocal(path)
     return false, nil
 end
 
+local function isValidBody(body)
+    return type(body) == "string" and #body > 0 and body:sub(1, 14) ~= "404: Not Found"
+end
+
 local function tryHttpGet(path)
     local url = buildRawUrl(path)
-    local ok, response = pcall(function()
-        return game:HttpGet(url)
-    end)
+    local errors = {}
 
-    if not ok then
-        return false, "HttpGet failed for " .. url .. ": " .. tostring(response)
-    end
-    if type(response) ~= "string" or #response == 0 then
-        return false, "Empty response from " .. url
-    end
-    if response:sub(1, 14) == "404: Not Found" then
-        return false, "404 Not Found at " .. url
+    -- 1. game:HttpGet / game:HttpGetAsync
+    if game ~= nil then
+        local methods = { "HttpGet", "HttpGetAsync" }
+        for _, methodName in ipairs(methods) do
+            local fn = game[methodName]
+            if type(fn) == "function" then
+                local ok, response = pcall(fn, game, url)
+                if ok and isValidBody(response) then
+                    return true, response
+                end
+                table.insert(errors, methodName .. ": " .. tostring(ok and "empty/404 response" or response))
+            end
+        end
     end
 
-    return true, response
+    -- 2. Executor HTTP request functions (request, http_request, syn.request, http.request)
+    local requestProviders = {
+        { name = "request", fn = typeof(request) == "function" and request or nil },
+        { name = "http_request", fn = typeof(http_request) == "function" and http_request or nil },
+        { name = "syn.request", fn = (type(syn) == "table" and type(syn.request) == "function") and syn.request or nil },
+        { name = "http.request", fn = (type(http) == "table" and type(http.request) == "function") and http.request or nil },
+    }
+
+    for _, provider in ipairs(requestProviders) do
+        if provider.fn then
+            local ok, res = pcall(provider.fn, {
+                Url = url,
+                Method = "GET",
+            })
+            if ok and type(res) == "table" then
+                local statusOk = (res.StatusCode == nil) or (res.StatusCode >= 200 and res.StatusCode < 300)
+                if statusOk and isValidBody(res.Body) then
+                    return true, res.Body
+                end
+                table.insert(errors, provider.name .. ": HTTP " .. tostring(res.StatusCode or "invalid body"))
+            else
+                table.insert(errors, provider.name .. ": " .. tostring(res))
+            end
+        end
+    end
+
+    if #errors == 0 then
+        return false, "No supported HTTP client found for " .. url
+    end
+    return false, "All HTTP methods failed for " .. url .. " (" .. table.concat(errors, "; ") .. ")"
 end
 
 local function fetchSource(path)
@@ -125,7 +179,7 @@ local function fetchSource(path)
         end
     end
 
-    error("[Ryn Loader] Failed to fetch '" .. path .. "' (" .. tostring(httpResult) .. ")")
+    failWithWarn("Failed to fetch '" .. path .. "': " .. tostring(httpResult))
 end
 
 local function loadModule(path)
@@ -136,15 +190,15 @@ local function loadModule(path)
     local source = fetchSource(path)
     local chunk, compileErr = loadstring(source, "@" .. path)
     if not chunk then
-        error("[Ryn Loader] Compile error in '" .. path .. "': " .. tostring(compileErr))
+        failWithWarn("Compile error in '" .. path .. "': " .. tostring(compileErr))
     end
 
     local ok, factory = pcall(chunk)
     if not ok then
-        error("[Ryn Loader] Runtime error in '" .. path .. "': " .. tostring(factory))
+        failWithWarn("Runtime error in '" .. path .. "': " .. tostring(factory))
     end
     if type(factory) ~= "function" then
-        error("[Ryn Loader] Module '" .. path .. "' must return a factory function(Ryn)")
+        failWithWarn("Module '" .. path .. "' must return a factory function(Ryn)")
     end
 
     if Config.UseCache then
@@ -157,12 +211,25 @@ end
 local initSource = fetchSource("src/init.lua")
 local initChunk, initErr = loadstring(initSource, "@src/init.lua")
 if not initChunk then
-    error("[Ryn Loader] Compile error in 'src/init.lua': " .. tostring(initErr))
+    failWithWarn("Compile error in 'src/init.lua': " .. tostring(initErr))
 end
 
-local ok, Ryn = pcall(initChunk, loadModule)
-if not ok then
-    error("[Ryn Loader] Runtime error in 'src/init.lua': " .. tostring(Ryn))
+local okInit, Ryn = pcall(initChunk, loadModule)
+if not okInit then
+    failWithWarn("Runtime error in 'src/init.lua': " .. tostring(Ryn))
+end
+
+if Config.Demo then
+    local demoSource = fetchSource("examples/Example.lua")
+    local demoChunk, demoCompileErr = loadstring(demoSource, "@examples/Example.lua")
+    if not demoChunk then
+        failWithWarn("Compile error in 'examples/Example.lua': " .. tostring(demoCompileErr))
+    end
+
+    local okDemo, demoRunErr = pcall(demoChunk, Ryn)
+    if not okDemo then
+        failWithWarn("Runtime error in 'examples/Example.lua': " .. tostring(demoRunErr))
+    end
 end
 
 return Ryn

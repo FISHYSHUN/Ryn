@@ -29,12 +29,44 @@ return function(Ryn)
         Padding = UDim.new(0, 8),
     }, NotifyContainer)
 
+    local MAX_VISIBLE_TOASTS = 5
+    local activeToasts = {}
+    local toastCounter = 0
+
+    local function pruneDestroyedToasts()
+        for i = #activeToasts, 1, -1 do
+            if not activeToasts[i] or not activeToasts[i].Parent then
+                table.remove(activeToasts, i)
+            end
+        end
+    end
+
+    local function dismissToast(toastFrame)
+        if not toastFrame then return end
+        for i = #activeToasts, 1, -1 do
+            if activeToasts[i] == toastFrame then
+                table.remove(activeToasts, i)
+                break
+            end
+        end
+        if toastFrame.Parent then
+            toastFrame:Destroy()
+        end
+    end
+
     function Ryn:Notify(cfg)
         cfg = cfg or {}
         local title = tostring(cfg.Title or "Ryn")
         local content = tostring(cfg.Content or cfg.Text or "")
         local duration = tonumber(cfg.Duration) or 3.5
         local kind = cfg.Type or "Info" -- Info | Success | Warning | Danger
+
+        pruneDestroyedToasts()
+        while #activeToasts >= MAX_VISIBLE_TOASTS do
+            dismissToast(activeToasts[1])
+        end
+
+        toastCounter += 1
 
         local accentKey = "Accent"
         local iconName = cfg.Icon or "Info"
@@ -48,11 +80,13 @@ return function(Ryn)
             iconName = cfg.Icon or "Close"
         end
 
-        local outer, body = createPixelBox(NotifyContainer, {
+        local outer, body, inner = createPixelBox(NotifyContainer, {
             Name = "Toast",
             Size = UDim2.fromOffset(300, 62),
             ZIndex = 91,
         }, "OuterBorder", accentKey, "WindowBg")
+        outer.LayoutOrder = toastCounter
+        table.insert(activeToasts, outer)
 
         local bar = create("Frame", {
             BorderSizePixel = 0,
@@ -111,12 +145,17 @@ return function(Ryn)
         bindTheme(progFill, { BackgroundColor3 = accentKey })
 
         outer.Position = UDim2.fromOffset(320, 0)
+
+        -- Brief pixel border flash on toast spawn
+        local activeTheme = Ryn.Themes and Ryn.Themes[Ryn.ActiveTheme]
+        local targetBorderColor = (activeTheme and activeTheme[accentKey]) or inner.BackgroundColor3
+        inner.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        tween(inner, 0.25, { BackgroundColor3 = targetBorderColor }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
         tween(progFill, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
 
         task.delay(duration, function()
-            if outer and outer.Parent then
-                outer:Destroy()
-            end
+            dismissToast(outer)
         end)
     end
 

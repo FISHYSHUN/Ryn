@@ -163,6 +163,106 @@ return function(Ryn)
             "...##...",
             "........",
         },
+        Star = {
+            "...##...",
+            "...##...",
+            "########",
+            ".######.",
+            "..####..",
+            ".##..##.",
+            "##....##",
+            "........",
+        },
+        Lock = {
+            "..####..",
+            ".#....#.",
+            ".#....#.",
+            "########",
+            "###..###",
+            "###..###",
+            "########",
+            "........",
+        },
+        Unlock = {
+            "..####..",
+            ".#....#.",
+            ".#......",
+            "########",
+            "###..###",
+            "###..###",
+            "########",
+            "........",
+        },
+        Bell = {
+            "...##...",
+            "..####..",
+            ".######.",
+            ".######.",
+            ".######.",
+            "########",
+            "...##...",
+            "........",
+        },
+        Trash = {
+            "..####..",
+            "########",
+            ".######.",
+            ".#.##.#.",
+            ".#.##.#.",
+            ".#.##.#.",
+            ".######.",
+            "........",
+        },
+        Copy = {
+            "#####...",
+            "#...#...",
+            "#.#####.",
+            "#.#...#.",
+            "###...#.",
+            "..#...#.",
+            "..#####.",
+            "........",
+        },
+        Save = {
+            "#######.",
+            "#.#..###",
+            "#.#..###",
+            "#......#",
+            "#.####.#",
+            "#.#..#.#",
+            "########",
+            "........",
+        },
+        Folder = {
+            "###.....",
+            "####....",
+            "########",
+            "#......#",
+            "#......#",
+            "#......#",
+            "########",
+            "........",
+        },
+        Bolt = {
+            "....###.",
+            "...###..",
+            "..###...",
+            ".######.",
+            "...###..",
+            "..###...",
+            ".##.....",
+            "........",
+        },
+        Crosshair = {
+            "...##...",
+            ".#.##.#.",
+            ".#....#.",
+            "##.##.##",
+            "##.##.##",
+            ".#....#.",
+            ".#.##.#.",
+            "...##...",
+        },
     }
 
     local function renderPixelIcon(parent, iconName, pixelSize, colorKeyOrColor)
@@ -200,6 +300,11 @@ return function(Ryn)
 
     -- Helper to construct crisp double-bevel pixel frames (0px corner radius)
     local function createPixelBox(parent, props, outerKey, innerKey, bgKey)
+        local visible = true
+        if props and props.Visible ~= nil then
+            visible = props.Visible
+        end
+
         local outer = create("Frame", {
             Name = props and props.Name or "PixelBox",
             BorderSizePixel = 0,
@@ -208,7 +313,7 @@ return function(Ryn)
             AnchorPoint = props and props.AnchorPoint or Vector2.new(0, 0),
             ZIndex = props and props.ZIndex or 1,
             ClipsDescendants = props and props.ClipsDescendants or false,
-            Visible = props and props.Visible ~= nil and props.Visible or true,
+            Visible = visible,
         }, parent)
         bindTheme(outer, { BackgroundColor3 = outerKey or "OuterBorder" })
 

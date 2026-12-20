@@ -109,5 +109,65 @@ return function(Ryn)
         return true
     end
 
+    function Ryn:RegisterTheme(name, palette)
+        if type(name) ~= "string" or name == "" or type(palette) ~= "table" then
+            return false
+        end
+
+        local base = self.Themes.RynDark or {}
+        local resolved = {}
+        for k, defaultColor in pairs(base) do
+            local val = palette[k]
+            if typeof(val) == "Color3" then
+                resolved[k] = val
+            elseif type(val) == "string" then
+                local ok, col = pcall(Color3.fromHex, val)
+                resolved[k] = (ok and col) or defaultColor
+            else
+                resolved[k] = defaultColor
+            end
+        end
+
+        for k, val in pairs(palette) do
+            if resolved[k] == nil then
+                if typeof(val) == "Color3" then
+                    resolved[k] = val
+                elseif type(val) == "string" then
+                    local ok, col = pcall(Color3.fromHex, val)
+                    if ok and col then
+                        resolved[k] = col
+                    end
+                end
+            end
+        end
+
+        self.Themes[name] = resolved
+        return true
+    end
+
+    function Ryn:ExportTheme(name)
+        name = name or self.ActiveTheme
+        local theme = self.Themes[name]
+        if not theme then
+            return nil
+        end
+
+        local hexPalette = {}
+        for k, col in pairs(theme) do
+            if typeof(col) == "Color3" then
+                hexPalette[k] = "#" .. col:ToHex():upper()
+            end
+        end
+
+        local HttpService = self._Services and self._Services.HttpService
+        if HttpService then
+            local ok, encoded = pcall(HttpService.JSONEncode, HttpService, hexPalette)
+            if ok then
+                return encoded
+            end
+        end
+        return hexPalette
+    end
+
     return Ryn.Themes
 end

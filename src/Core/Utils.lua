@@ -131,6 +131,89 @@ return function(Ryn)
         return ActivePopup
     end
 
+    -- Tooltip overlay helper (lazily constructed so Theme is already loaded)
+    local tooltipOuter, tooltipInner, tooltipBody, tooltipLabel
+    local function ensureTooltip()
+        if tooltipOuter and tooltipOuter.Parent then
+            return
+        end
+        tooltipOuter = create("Frame", {
+            Name = "RynTooltip",
+            BorderSizePixel = 0,
+            Size = UDim2.fromOffset(120, 22),
+            Visible = false,
+            ZIndex = 150,
+        }, OverlayLayer)
+        bindTheme(tooltipOuter, { BackgroundColor3 = "OuterBorder" })
+
+        tooltipInner = create("Frame", {
+            Name = "InnerBorder",
+            BorderSizePixel = 0,
+            Position = UDim2.fromOffset(1, 1),
+            Size = UDim2.new(1, -2, 1, -2),
+            ZIndex = 150,
+        }, tooltipOuter)
+        bindTheme(tooltipInner, { BackgroundColor3 = "AccentDark" })
+
+        tooltipBody = create("Frame", {
+            Name = "Body",
+            BorderSizePixel = 0,
+            Position = UDim2.fromOffset(1, 1),
+            Size = UDim2.new(1, -2, 1, -2),
+            ZIndex = 150,
+        }, tooltipInner)
+        bindTheme(tooltipBody, { BackgroundColor3 = "TopBar" })
+
+        tooltipLabel = create("TextLabel", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(6, 2),
+            Size = UDim2.new(1, -12, 1, -4),
+            Font = Enum.Font.Code,
+            Text = "",
+            TextSize = 11,
+            TextWrapped = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextYAlignment = Enum.TextYAlignment.Center,
+            ZIndex = 151,
+        }, tooltipBody)
+        bindTheme(tooltipLabel, { TextColor3 = "Text" })
+    end
+
+    local function showTooltip(text, x, y)
+        if not text or text == "" then
+            if tooltipOuter then
+                tooltipOuter.Visible = false
+            end
+            return
+        end
+        ensureTooltip()
+        tooltipLabel.Text = tostring(text)
+        local maxW = 240
+        local textW = math.min(maxW, math.max(40, #tooltipLabel.Text * 7 + 16))
+        local lines = math.max(1, math.ceil((#tooltipLabel.Text * 7) / (maxW - 16)))
+        local boxH = lines * 14 + 10
+        tooltipOuter.Size = UDim2.fromOffset(textW, boxH)
+
+        local posX = (x or 0) + 12
+        local posY = (y or 0) + 14
+        local screen = OverlayLayer.AbsoluteSize
+        if screen.X > 0 and posX + textW > screen.X - 8 then
+            posX = math.max(8, (x or 0) - textW - 8)
+        end
+        if screen.Y > 0 and posY + boxH > screen.Y - 8 then
+            posY = math.max(8, (y or 0) - boxH - 8)
+        end
+
+        tooltipOuter.Position = UDim2.fromOffset(posX, posY)
+        tooltipOuter.Visible = true
+    end
+
+    local function hideTooltip()
+        if tooltipOuter then
+            tooltipOuter.Visible = false
+        end
+    end
+
     track(UserInputService.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.MouseButton2 then
             if ActivePopup and ActivePopup.Frame and ActivePopup.Frame.Parent then
@@ -180,6 +263,8 @@ return function(Ryn)
     Ryn._Internal.closeActivePopup = closeActivePopup
     Ryn._Internal.setActivePopup = setActivePopup
     Ryn._Internal.getActivePopup = getActivePopup
+    Ryn._Internal.showTooltip = showTooltip
+    Ryn._Internal.hideTooltip = hideTooltip
 
     return Ryn._Internal
 end
