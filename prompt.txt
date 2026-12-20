@@ -1,0 +1,10 @@
+New Project : Ryn
+
+Here's what this projects primary going to based off on https://github.com/Eazvy/UILibs
+
+We will be improving the gui interface and modernizing the ui elements and features for client side execution using potassium.
+
+Our Interface / Gui:
+	- Pixel Like or Pixel art primarily used
+	- Interface uses pixel art and tab based system to open up sections of the menu kind of like a browser but no search functionality just a button that opens up a section (think of whatever)
+	- Etc you make the rest

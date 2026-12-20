@@ -1,0 +1,113 @@
+--[[
+    Ryn UI Library - Pixel Art Themes
+    Defines built-in color palettes and Ryn:SetTheme(themeName).
+]]
+
+return function(Ryn)
+    Ryn.Themes = {
+        RynDark = {
+            OuterBorder  = Color3.fromRGB(10, 11, 16),
+            InnerBorder  = Color3.fromRGB(48, 54, 74),
+            WindowBg     = Color3.fromRGB(18, 20, 28),
+            TopBar       = Color3.fromRGB(24, 27, 38),
+            TabBar       = Color3.fromRGB(15, 17, 24),
+            TabActive    = Color3.fromRGB(28, 32, 46),
+            TabInactive  = Color3.fromRGB(20, 22, 31),
+            SectionBg    = Color3.fromRGB(23, 26, 36),
+            SectionHead  = Color3.fromRGB(30, 34, 48),
+            ControlBg    = Color3.fromRGB(31, 35, 49),
+            ControlHover = Color3.fromRGB(40, 46, 64),
+            Accent       = Color3.fromRGB(88, 214, 255),
+            AccentDark   = Color3.fromRGB(42, 128, 168),
+            Text         = Color3.fromRGB(238, 242, 255),
+            TextMuted    = Color3.fromRGB(142, 152, 180),
+            Success      = Color3.fromRGB(92, 230, 140),
+            Warning      = Color3.fromRGB(255, 202, 82),
+            Danger       = Color3.fromRGB(255, 92, 112),
+        },
+        GameBoy = {
+            OuterBorder  = Color3.fromRGB(15, 28, 15),
+            InnerBorder  = Color3.fromRGB(64, 102, 56),
+            WindowBg     = Color3.fromRGB(24, 42, 24),
+            TopBar       = Color3.fromRGB(32, 56, 32),
+            TabBar       = Color3.fromRGB(18, 34, 18),
+            TabActive    = Color3.fromRGB(42, 74, 40),
+            TabInactive  = Color3.fromRGB(26, 46, 26),
+            SectionBg    = Color3.fromRGB(29, 51, 29),
+            SectionHead  = Color3.fromRGB(38, 66, 36),
+            ControlBg    = Color3.fromRGB(36, 64, 34),
+            ControlHover = Color3.fromRGB(48, 84, 45),
+            Accent       = Color3.fromRGB(155, 224, 88),
+            AccentDark   = Color3.fromRGB(88, 148, 46),
+            Text         = Color3.fromRGB(218, 245, 180),
+            TextMuted    = Color3.fromRGB(132, 172, 108),
+            Success      = Color3.fromRGB(155, 224, 88),
+            Warning      = Color3.fromRGB(224, 214, 88),
+            Danger       = Color3.fromRGB(224, 108, 88),
+        },
+        Cyberpunk = {
+            OuterBorder  = Color3.fromRGB(12, 8, 20),
+            InnerBorder  = Color3.fromRGB(82, 42, 110),
+            WindowBg     = Color3.fromRGB(20, 14, 32),
+            TopBar       = Color3.fromRGB(28, 18, 44),
+            TabBar       = Color3.fromRGB(15, 10, 24),
+            TabActive    = Color3.fromRGB(42, 24, 64),
+            TabInactive  = Color3.fromRGB(24, 16, 38),
+            SectionBg    = Color3.fromRGB(26, 18, 40),
+            SectionHead  = Color3.fromRGB(38, 24, 58),
+            ControlBg    = Color3.fromRGB(36, 24, 54),
+            ControlHover = Color3.fromRGB(52, 34, 78),
+            Accent       = Color3.fromRGB(255, 68, 188),
+            AccentDark   = Color3.fromRGB(168, 32, 120),
+            Text         = Color3.fromRGB(248, 236, 255),
+            TextMuted    = Color3.fromRGB(164, 134, 192),
+            Success      = Color3.fromRGB(72, 245, 198),
+            Warning      = Color3.fromRGB(255, 212, 68),
+            Danger       = Color3.fromRGB(255, 64, 96),
+        },
+        Crimson = {
+            OuterBorder  = Color3.fromRGB(12, 10, 12),
+            InnerBorder  = Color3.fromRGB(78, 36, 44),
+            WindowBg     = Color3.fromRGB(20, 16, 18),
+            TopBar       = Color3.fromRGB(28, 20, 24),
+            TabBar       = Color3.fromRGB(16, 12, 14),
+            TabActive    = Color3.fromRGB(42, 24, 28),
+            TabInactive  = Color3.fromRGB(24, 18, 20),
+            SectionBg    = Color3.fromRGB(26, 20, 22),
+            SectionHead  = Color3.fromRGB(38, 24, 28),
+            ControlBg    = Color3.fromRGB(36, 26, 28),
+            ControlHover = Color3.fromRGB(50, 34, 38),
+            Accent       = Color3.fromRGB(255, 76, 98),
+            AccentDark   = Color3.fromRGB(164, 36, 52),
+            Text         = Color3.fromRGB(248, 238, 240),
+            TextMuted    = Color3.fromRGB(168, 136, 142),
+            Success      = Color3.fromRGB(98, 224, 142),
+            Warning      = Color3.fromRGB(255, 196, 78),
+            Danger       = Color3.fromRGB(255, 64, 82),
+        },
+    }
+
+    function Ryn:SetTheme(themeName)
+        if not self.Themes[themeName] then
+            return false
+        end
+        self.ActiveTheme = themeName
+        local theme = self.Themes[themeName]
+        for obj, propMap in pairs(self._ThemeListeners) do
+            if not obj or not obj.Parent then
+                self._ThemeListeners[obj] = nil
+            else
+                for prop, key in pairs(propMap) do
+                    if theme[key] ~= nil then
+                        pcall(function()
+                            obj[prop] = theme[key]
+                        end)
+                    end
+                end
+            end
+        end
+        return true
+    end
+
+    return Ryn.Themes
+end

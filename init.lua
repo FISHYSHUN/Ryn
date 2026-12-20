@@ -1,0 +1,68 @@
+--[[
+    Ryn UI Library (v1.0.0) - Modular Entrypoint
+    Assembles Ryn from src/ modules in dependency order.
+
+    Usage:
+      1. Direct local execution (Potassium workspace):
+         local Ryn = loadstring(readfile("init.lua"))()
+      2. Custom module loader (e.g. from Loader.lua):
+         local Ryn = loadstring(source)(function(path) ... return fn end)
+]]
+
+local customLoader = ...
+
+local Ryn = {
+    Version = "1.0.0",
+    Flags = {},
+    Options = {},
+    Themes = {},
+    ActiveTheme = "RynDark",
+    Windows = {},
+    Icons = {},
+    _Connections = {},
+    _ThemeListeners = {},
+    _Services = {},
+    _Internal = {},
+    _Unloaded = false,
+}
+
+local MODULE_ORDER = {
+    "src/Core/Services.lua",
+    "src/Core/Utils.lua",
+    "src/Core/Theme.lua",
+    "src/Core/PixelArt.lua",
+    "src/Core/Config.lua",
+    "src/UI/Notifications.lua",
+    "src/UI/Watermark.lua",
+    "src/UI/Window.lua",
+}
+
+local function defaultLocalLoader(path)
+    if typeof(isfile) ~= "function" or typeof(readfile) ~= "function" then
+        error("[Ryn] No module loader provided and filesystem API is unavailable for: " .. path)
+    end
+    local resolved = path
+    if not isfile(resolved) and isfile("Ryn/" .. path) then
+        resolved = "Ryn/" .. path
+    end
+    if not isfile(resolved) then
+        error("[Ryn] Missing module file: " .. path)
+    end
+    local chunk, err = loadstring(readfile(resolved), "@" .. resolved)
+    if not chunk then
+        error("[Ryn] Failed to compile " .. resolved .. ": " .. tostring(err))
+    end
+    return chunk()
+end
+
+local loadModule = type(customLoader) == "function" and customLoader or defaultLocalLoader
+
+for _, modulePath in ipairs(MODULE_ORDER) do
+    local factory = loadModule(modulePath)
+    if type(factory) ~= "function" then
+        error("[Ryn] Module '" .. modulePath .. "' must return a factory function(Ryn)")
+    end
+    factory(Ryn)
+end
+
+return Ryn

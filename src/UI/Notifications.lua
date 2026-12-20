@@ -1,0 +1,124 @@
+--[[
+    Ryn UI Library - Notification Toast System
+    Bottom-right pixel-art toast container and Ryn:Notify(cfg).
+]]
+
+return function(Ryn)
+    local Internal = Ryn._Internal
+    local create = Internal.create
+    local tween = Internal.tween
+    local bindTheme = Internal.bindTheme
+    local createPixelBox = Internal.createPixelBox
+    local renderPixelIcon = Internal.renderPixelIcon
+    local PIXEL_FONT = Internal.PIXEL_FONT
+    local MONO_FONT = Internal.MONO_FONT
+    local RootGui = Internal.RootGui
+
+    local NotifyContainer = create("Frame", {
+        Name = "Notifications",
+        BackgroundTransparency = 1,
+        Position = UDim2.new(1, -16, 1, -16),
+        Size = UDim2.fromOffset(300, 500),
+        AnchorPoint = Vector2.new(1, 1),
+        ZIndex = 90,
+    }, RootGui)
+
+    create("UIListLayout", {
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        VerticalAlignment = Enum.VerticalAlignment.Bottom,
+        Padding = UDim.new(0, 8),
+    }, NotifyContainer)
+
+    function Ryn:Notify(cfg)
+        cfg = cfg or {}
+        local title = tostring(cfg.Title or "Ryn")
+        local content = tostring(cfg.Content or cfg.Text or "")
+        local duration = tonumber(cfg.Duration) or 3.5
+        local kind = cfg.Type or "Info" -- Info | Success | Warning | Danger
+
+        local accentKey = "Accent"
+        local iconName = cfg.Icon or "Info"
+        if kind == "Success" then
+            accentKey = "Success"
+            iconName = cfg.Icon or "Check"
+        elseif kind == "Warning" then
+            accentKey = "Warning"
+        elseif kind == "Danger" then
+            accentKey = "Danger"
+            iconName = cfg.Icon or "Close"
+        end
+
+        local outer, body = createPixelBox(NotifyContainer, {
+            Name = "Toast",
+            Size = UDim2.fromOffset(300, 62),
+            ZIndex = 91,
+        }, "OuterBorder", accentKey, "WindowBg")
+
+        local bar = create("Frame", {
+            BorderSizePixel = 0,
+            Size = UDim2.new(0, 4, 1, 0),
+            ZIndex = 92,
+        }, body)
+        bindTheme(bar, { BackgroundColor3 = accentKey })
+
+        local iconHolder = create("Frame", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(12, 12),
+            Size = UDim2.fromOffset(16, 16),
+            ZIndex = 92,
+        }, body)
+        renderPixelIcon(iconHolder, iconName, 2, accentKey)
+
+        local titleLbl = create("TextLabel", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(36, 8),
+            Size = UDim2.new(1, -44, 0, 18),
+            Font = PIXEL_FONT,
+            Text = title,
+            TextSize = 14,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 92,
+        }, body)
+        bindTheme(titleLbl, { TextColor3 = "Text" })
+
+        local bodyLbl = create("TextLabel", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(36, 26),
+            Size = UDim2.new(1, -44, 0, 24),
+            Font = MONO_FONT,
+            Text = content,
+            TextSize = 12,
+            TextWrapped = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextYAlignment = Enum.TextYAlignment.Top,
+            ZIndex = 92,
+        }, body)
+        bindTheme(bodyLbl, { TextColor3 = "TextMuted" })
+
+        local progBg = create("Frame", {
+            BorderSizePixel = 0,
+            Position = UDim2.new(0, 4, 1, -3),
+            Size = UDim2.new(1, -4, 0, 3),
+            ZIndex = 92,
+        }, body)
+        bindTheme(progBg, { BackgroundColor3 = "ControlBg" })
+
+        local progFill = create("Frame", {
+            BorderSizePixel = 0,
+            Size = UDim2.new(1, 0, 1, 0),
+            ZIndex = 93,
+        }, progBg)
+        bindTheme(progFill, { BackgroundColor3 = accentKey })
+
+        outer.Position = UDim2.fromOffset(320, 0)
+        tween(progFill, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
+
+        task.delay(duration, function()
+            if outer and outer.Parent then
+                outer:Destroy()
+            end
+        end)
+    end
+
+    return Ryn
+end

@@ -1,0 +1,90 @@
+--[[
+    Ryn UI Library - Watermark HUD
+    Live FPS & Ping pixel-art HUD bar via Ryn:CreateWatermark(cfg).
+]]
+
+return function(Ryn)
+    local Services = Ryn._Services
+    local RunService = Services.RunService
+    local Stats = Services.Stats
+
+    local Internal = Ryn._Internal
+    local create = Internal.create
+    local track = Internal.track
+    local bindTheme = Internal.bindTheme
+    local createPixelBox = Internal.createPixelBox
+    local renderPixelIcon = Internal.renderPixelIcon
+    local MONO_FONT = Internal.MONO_FONT
+    local RootGui = Internal.RootGui
+
+    function Ryn:CreateWatermark(cfg)
+        cfg = cfg or {}
+        local title = cfg.Title or "RYN"
+        local visible = cfg.Visible ~= false
+
+        local outer, body = createPixelBox(RootGui, {
+            Name = "Watermark",
+            Position = UDim2.fromOffset(16, 16),
+            Size = UDim2.fromOffset(250, 28),
+            ZIndex = 80,
+            Visible = visible,
+        }, "OuterBorder", "InnerBorder", "TopBar")
+
+        local accentLine = create("Frame", {
+            BorderSizePixel = 0,
+            Size = UDim2.new(1, 0, 0, 2),
+            ZIndex = 81,
+        }, body)
+        bindTheme(accentLine, { BackgroundColor3 = "Accent" })
+
+        local iconBox = create("Frame", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(8, 6),
+            Size = UDim2.fromOffset(16, 16),
+            ZIndex = 81,
+        }, body)
+        renderPixelIcon(iconBox, "Terminal", 2, "Accent")
+
+        local label = create("TextLabel", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(28, 2),
+            Size = UDim2.new(1, -34, 1, -2),
+            Font = MONO_FONT,
+            Text = title .. " | 60 FPS | 0 ms",
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 81,
+        }, body)
+        bindTheme(label, { TextColor3 = "Text" })
+
+        local fpsAccum, frames = 0, 0
+        local conn = track(RunService.RenderStepped:Connect(function(dt)
+            if not outer.Visible then return end
+            fpsAccum += dt
+            frames += 1
+            if fpsAccum >= 0.5 then
+                local fps = math.floor(frames / fpsAccum + 0.5)
+                local ping = 0
+                pcall(function()
+                    ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+                end)
+                label.Text = string.format("%s | %d FPS | %d ms", title, fps, ping)
+                outer.Size = UDim2.fromOffset(math.max(180, label.TextBounds.X + 44), 28)
+                fpsAccum = 0
+                frames = 0
+            end
+        end))
+
+        return {
+            SetVisible = function(_, state)
+                outer.Visible = state
+            end,
+            Destroy = function()
+                if conn then conn:Disconnect() end
+                outer:Destroy()
+            end,
+        }
+    end
+
+    return Ryn
+end
