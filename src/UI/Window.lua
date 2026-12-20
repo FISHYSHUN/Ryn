@@ -1807,23 +1807,15 @@ return function(Ryn)
         winBody.ClipsDescendants = true
         Window.Frame = winOuter
 
-        -- Moving pixelated background gradient inside winBody
+        -- Moving pixelated background gradient inside winBody (spans seamlessly behind tabStrip & contentArea)
         local animBg = Internal.createAnimatedPixelBg and Internal.createAnimatedPixelBg(winBody, 22, 16, 10) or nil
 
-        -- Top pixel accent strip
-        local topAccent = create("Frame", {
-            BorderSizePixel = 0,
-            Size = UDim2.new(1, 0, 0, 2),
-            ZIndex = 12,
-        }, winBody)
-        bindTheme(topAccent, { BackgroundColor3 = "Accent" })
-        applyPixelGradient(topAccent, 0, "Accent", "AccentAlt", 8)
-
-        -- Browser Tab Strip (36px) directly under topAccent — draggable, NO search bar, NO TitleBar
+        -- Browser Tab Strip (36px) at top — transparent so pixel gradient flows seamlessly, draggable, NO search bar
         local tabStrip = create("ScrollingFrame", {
             Name = "BrowserTabStrip",
+            BackgroundTransparency = 1,
             BorderSizePixel = 0,
-            Position = UDim2.fromOffset(0, 2),
+            Position = UDim2.fromOffset(0, 0),
             Size = UDim2.new(1, 0, 0, 36),
             CanvasSize = UDim2.new(0, 0, 0, 0),
             AutomaticCanvasSize = Enum.AutomaticSize.X,
@@ -1831,7 +1823,7 @@ return function(Ryn)
             ScrollingDirection = Enum.ScrollingDirection.X,
             ZIndex = 11,
         }, winBody)
-        bindTheme(tabStrip, { BackgroundColor3 = "TabBar", ScrollBarImageColor3 = "AccentDark" })
+        bindTheme(tabStrip, { ScrollBarImageColor3 = "AccentDark" })
         makeClampedDraggable(tabStrip, winOuter)
 
         create("UIListLayout", {
@@ -1848,24 +1840,31 @@ return function(Ryn)
             PaddingBottom = UDim.new(0, 0),
         }, tabStrip)
 
-        -- Plus (+) Button at end of BrowserTabStrip to reopen closed tabs
+        -- Plus (+) Button at end of BrowserTabStrip (smaller & centered)
+        local plusSlot = create("Frame", {
+            Name = "PlusTabSlot",
+            BackgroundTransparency = 1,
+            LayoutOrder = 999999,
+            Size = UDim2.fromOffset(22, 28),
+            ZIndex = 12,
+        }, tabStrip)
         local plusBtn = create("TextButton", {
             Name = "PlusTabBtn",
             AutoButtonColor = false,
             BorderSizePixel = 0,
-            LayoutOrder = 999999,
-            Size = UDim2.fromOffset(28, 28),
+            Position = UDim2.fromOffset(1, 4),
+            Size = UDim2.fromOffset(20, 20),
             Text = "",
             ZIndex = 12,
-        }, tabStrip)
+        }, plusSlot)
         bindTheme(plusBtn, { BackgroundColor3 = "ControlBg" })
         local plusIconWrap = create("Frame", {
             BackgroundTransparency = 1,
             Position = UDim2.fromOffset(6, 6),
-            Size = UDim2.fromOffset(16, 16),
+            Size = UDim2.fromOffset(8, 8),
             ZIndex = 13,
         }, plusBtn)
-        renderPixelIcon(plusIconWrap, "Plus", 2, "Accent")
+        renderPixelIcon(plusIconWrap, "Plus", 1, "Accent")
 
         plusBtn.MouseEnter:Connect(function()
             bindTheme(plusBtn, { BackgroundColor3 = "ControlHover" })
@@ -1973,12 +1972,12 @@ return function(Ryn)
             })
         end)
 
-        -- Content Viewport (starts directly at y = 38 below BrowserTabStrip)
+        -- Content Viewport (starts directly at y = 36 below BrowserTabStrip)
         local contentArea = create("Frame", {
             Name = "ContentArea",
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(0, 38),
-            Size = UDim2.new(1, 0, 1, -38),
+            Position = UDim2.fromOffset(0, 36),
+            Size = UDim2.new(1, 0, 1, -36),
             ClipsDescendants = true,
             ZIndex = 11,
         }, winBody)
