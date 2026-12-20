@@ -339,10 +339,43 @@ return function(Ryn)
         return outer, body, inner
     end
 
+    -- Stepped, quantized UIGradient (discrete pixel bands) that updates on SetTheme
+    local function createPixelGradient(parent, rotation, startKey, endKey, steps)
+        local bandCount = math.clamp(tonumber(steps) or 6, 2, 10)
+        local grad = create("UIGradient", {
+            Name = "PixelGradient",
+            Rotation = rotation or 0,
+        }, parent)
+
+        local function applyPalette(theme)
+            theme = theme or Ryn.Themes[Ryn.ActiveTheme] or {}
+            local startCol = typeof(startKey) == "Color3" and startKey or theme[startKey or "Accent"] or Color3.fromRGB(88, 214, 255)
+            local endCol = typeof(endKey) == "Color3" and endKey or theme[endKey or "GradientEnd"] or Color3.fromRGB(36, 42, 62)
+
+            local keypoints = {}
+            for i = 0, bandCount - 1 do
+                local t0 = i / bandCount
+                local t1 = (i == bandCount - 1) and 1 or ((i + 1) / bandCount - 0.001)
+                local alpha = i / math.max(1, bandCount - 1)
+                local col = startCol:Lerp(endCol, alpha)
+                table.insert(keypoints, ColorSequenceKeypoint.new(t0, col))
+                table.insert(keypoints, ColorSequenceKeypoint.new(t1, col))
+            end
+            grad.Color = ColorSequence.new(keypoints)
+        end
+
+        applyPalette(Ryn.Themes[Ryn.ActiveTheme])
+        Ryn._ThemeCallbacks = Ryn._ThemeCallbacks or {}
+        Ryn._ThemeCallbacks[grad] = applyPalette
+
+        return grad
+    end
+
     Internal.PIXEL_FONT = PIXEL_FONT
     Internal.MONO_FONT = MONO_FONT
     Internal.renderPixelIcon = renderPixelIcon
     Internal.createPixelBox = createPixelBox
+    Internal.createPixelGradient = createPixelGradient
 
     return Ryn.Icons
 end

@@ -19,6 +19,8 @@ return function(Ryn)
             ControlHover = Color3.fromRGB(40, 46, 64),
             Accent       = Color3.fromRGB(88, 214, 255),
             AccentDark   = Color3.fromRGB(42, 128, 168),
+            AccentAlt    = Color3.fromRGB(132, 118, 255),
+            GradientEnd  = Color3.fromRGB(36, 42, 62),
             Text         = Color3.fromRGB(238, 242, 255),
             TextMuted    = Color3.fromRGB(142, 152, 180),
             Success      = Color3.fromRGB(92, 230, 140),
@@ -39,6 +41,8 @@ return function(Ryn)
             ControlHover = Color3.fromRGB(48, 84, 45),
             Accent       = Color3.fromRGB(155, 224, 88),
             AccentDark   = Color3.fromRGB(88, 148, 46),
+            AccentAlt    = Color3.fromRGB(198, 240, 112),
+            GradientEnd  = Color3.fromRGB(48, 86, 44),
             Text         = Color3.fromRGB(218, 245, 180),
             TextMuted    = Color3.fromRGB(132, 172, 108),
             Success      = Color3.fromRGB(155, 224, 88),
@@ -59,6 +63,8 @@ return function(Ryn)
             ControlHover = Color3.fromRGB(52, 34, 78),
             Accent       = Color3.fromRGB(255, 68, 188),
             AccentDark   = Color3.fromRGB(168, 32, 120),
+            AccentAlt    = Color3.fromRGB(88, 224, 255),
+            GradientEnd  = Color3.fromRGB(52, 24, 78),
             Text         = Color3.fromRGB(248, 236, 255),
             TextMuted    = Color3.fromRGB(164, 134, 192),
             Success      = Color3.fromRGB(72, 245, 198),
@@ -79,6 +85,8 @@ return function(Ryn)
             ControlHover = Color3.fromRGB(50, 34, 38),
             Accent       = Color3.fromRGB(255, 76, 98),
             AccentDark   = Color3.fromRGB(164, 36, 52),
+            AccentAlt    = Color3.fromRGB(255, 146, 84),
+            GradientEnd  = Color3.fromRGB(54, 26, 32),
             Text         = Color3.fromRGB(248, 238, 240),
             TextMuted    = Color3.fromRGB(168, 136, 142),
             Success      = Color3.fromRGB(98, 224, 142),
@@ -103,6 +111,15 @@ return function(Ryn)
                             obj[prop] = theme[key]
                         end)
                     end
+                end
+            end
+        end
+        if self._ThemeCallbacks then
+            for obj, fn in pairs(self._ThemeCallbacks) do
+                if not obj or not obj.Parent then
+                    self._ThemeCallbacks[obj] = nil
+                else
+                    pcall(fn, theme)
                 end
             end
         end

@@ -1,0 +1,603 @@
+--[[
+    Ryn UI Library - Utility Feature Module (Ryn.Utility)
+    10 client-side utility features:
+      1. TriggerBot (camera raycast auto-fire)
+      2. Hitbox Expander (size + transparency)
+      3. Rapid-Fire / Tool Cooldown Helper
+      4. Target Inspector (live HP / dist / tool / vel)
+      5. Spectate Player
+      6. Teleport to Player
+      7. Anti-AFK
+      8. Server Hop / Rejoin
+      9. FPS Booster (shadows / particles / decals)
+     10. Player Join / Leave / Death Event Logger (optional LogBox callback)
+]]
+
+return function(Ryn)
+    local Services = Ryn._Services
+    local Players = Services.Players
+    local RunService = Services.RunService
+    local UserInputService = Services.UserInputService
+    local HttpService = Services.HttpService
+    local LocalPlayer = Services.LocalPlayer
+    local Lighting = Services.getService("Lighting")
+    local TeleportService = Services.getService("TeleportService")
+    local VirtualUser = Services.getService("VirtualUser")
+    local track = Ryn._Internal.track
+    local RootGui = Ryn._Internal.RootGui
+
+    local Utility = {}
+    Utility.Logs = {}
+    local connections = {}
+
+    local function trackLocal(conn)
+        if conn then
+            table.insert(connections, conn)
+            track(conn)
+        end
+        return conn
+    end
+
+    local State = {
+        -- 1. TriggerBot
+        TriggerBotEnabled = false,
+        TriggerBotDelay = 0.06,
+        TriggerBotTeamCheck = true,
+        TriggerBotMaxDist = 1000,
+
+        -- 2. Hitbox Expander
+        HitboxEnabled = false,
+        HitboxSize = 8,
+        HitboxTransparency = 0.7,
+        HitboxPart = "HumanoidRootPart", -- "HumanoidRootPart" | "Head"
+        HitboxTeamCheck = true,
+
+        -- 3. Rapid-Fire / Tool Cooldown Helper
+        RapidFireEnabled = false,
+        RapidFireCooldown = 0.03,
+
+        -- 5. Spectate
+        SpectateTarget = nil,
+
+        -- 7. Anti-AFK
+        AntiAFKEnabled = false,
+
+        -- 9. FPS Booster
+        FPSBoostEnabled = false,
+
+        -- 10. Event Logger
+        EventLoggerEnabled = false,
+        OnLog = nil, -- optional callback: function(message, level)
+    }
+
+    Utility.State = State
+
+    local savedHitboxes = {} -- [BasePart] = { Size, Transparency, CanCollide }
+    local savedToolVals = {} -- [Instance] = { PropOrValue }
+    local savedFPS = {}      -- [Instance] = { prop = val }
+    local origGlobalShadows = Lighting.GlobalShadows
+    local fpsModified = false
+    local lastTriggerTime = 0
+    local lastRapidTime = 0
+    local mouse1Held = false
+
+    local function resolvePlayer(target)
+        if typeof(target) == "Instance" and target:IsA("Player") then
+            return target
+        end
+        if type(target) == "string" and target ~= "" then
+            local lower = string.lower(target)
+            for _, p in ipairs(Players:GetPlayers()) do
+                if string.lower(p.Name) == lower or string.lower(p.DisplayName) == lower then
+                    return p
+                end
+            end
+            for _, p in ipairs(Players:GetPlayers()) do
+                if string.find(string.lower(p.Name), lower, 1, true)
+                    or string.find(string.lower(p.DisplayName), lower, 1, true) then
+                    return p
+                end
+            end
+        end
+        return nil
+    end
+
+    local function isTeammate(player, checkEnabled)
+        if not checkEnabled or not LocalPlayer or not player then
+            return false
+        end
+        if player.Team ~= nil and LocalPlayer.Team ~= nil then
+            return player.Team == LocalPlayer.Team
+        end
+        return false
+    end
+
+    -- 1. TriggerBot fire helper
+    local function fireWeapon()
+        if typeof(mouse1click) == "function" then
+            pcall(mouse1click)
+            return
+        end
+        local char = LocalPlayer and LocalPlayer.Character
+        if char then
+            local tool = char:FindFirstChildOfClass("Tool")
+            if tool then
+                pcall(function() tool:Activate() end)
+            end
+        end
+    end
+
+    -- 2. Hitbox restoration
+    local function restoreHitboxes()
+        for part, orig in pairs(savedHitboxes) do
+            if part and part.Parent then
+                pcall(function()
+                    part.Size = orig.Size
+                    part.Transparency = orig.Transparency
+                    part.CanCollide = orig.CanCollide
+                end)
+            end
+        end
+        table.clear(savedHitboxes)
+    end
+
+    -- 3. Rapid-Fire cooldown restoration
+    local function restoreToolCooldowns()
+        for inst, orig in pairs(savedToolVals) do
+            if inst and inst.Parent then
+                pcall(function()
+                    if orig.IsAttr then
+                        inst:SetAttribute(orig.Key, orig.Value)
+                    else
+                        inst.Value = orig.Value
+                    end
+                end)
+            end
+        end
+        table.clear(savedToolVals)
+    end
+
+    local COOLDOWN_NAMES = {
+        Cooldown = true,
+        FireRate = true,
+        Debounce = true,
+        ReloadTime = true,
+        AttackCooldown = true,
+    }
+
+    local function applyRapidFire(tool)
+        if not tool then return end
+        for _, child in ipairs(tool:GetDescendants()) do
+            if (child:IsA("NumberValue") or child:IsA("IntValue")) and COOLDOWN_NAMES[child.Name] then
+                if not savedToolVals[child] then
+                    savedToolVals[child] = { IsAttr = false, Value = child.Value }
+                end
+                child.Value = State.RapidFireCooldown
+            end
+        end
+        for attrName, attrVal in pairs(tool:GetAttributes()) do
+            if type(attrVal) == "number" and COOLDOWN_NAMES[attrName] then
+                local key = tostring(tool) .. ":" .. attrName
+                if not savedToolVals[key] then
+                    savedToolVals[key] = { IsAttr = true, Key = attrName, Value = attrVal }
+                end
+                tool:SetAttribute(attrName, State.RapidFireCooldown)
+            end
+        end
+    end
+
+    -- 4. Target Inspector
+    function Utility:InspectTarget(playerOrName)
+        local target = resolvePlayer(playerOrName)
+        if not target or not target.Character then
+            return nil
+        end
+        local char = target.Character
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local root = char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart
+        if not hum or not root then
+            return nil
+        end
+
+        local myRoot = LocalPlayer and LocalPlayer.Character
+            and (LocalPlayer.Character:FindFirstChild("HumanoidRootPart") or LocalPlayer.Character.PrimaryPart)
+        local dist = myRoot and (myRoot.Position - root.Position).Magnitude or 0
+        local tool = char:FindFirstChildOfClass("Tool")
+        local vel = root.AssemblyLinearVelocity
+
+        return {
+            Player = target,
+            Name = target.Name,
+            DisplayName = target.DisplayName,
+            Health = math.floor(hum.Health + 0.5),
+            MaxHealth = math.floor(hum.MaxHealth + 0.5),
+            Distance = math.floor(dist + 0.5),
+            Tool = tool and tool.Name or "None",
+            Velocity = vel,
+            Speed = math.floor(vel.Magnitude + 0.5),
+            Team = target.Team and target.Team.Name or "None",
+            Position = root.Position,
+        }
+    end
+
+    function Utility:GetClosestTarget(teamCheck)
+        local myRoot = LocalPlayer and LocalPlayer.Character
+            and (LocalPlayer.Character:FindFirstChild("HumanoidRootPart") or LocalPlayer.Character.PrimaryPart)
+        if not myRoot then return nil end
+
+        local best, bestDist = nil, math.huge
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and not isTeammate(p, teamCheck) and p.Character then
+                local hum = p.Character:FindFirstChildOfClass("Humanoid")
+                local root = p.Character:FindFirstChild("HumanoidRootPart") or p.Character.PrimaryPart
+                if hum and root and hum.Health > 0 then
+                    local d = (myRoot.Position - root.Position).Magnitude
+                    if d < bestDist then
+                        bestDist = d
+                        best = p
+                    end
+                end
+            end
+        end
+        return best
+    end
+
+    -- 5. Spectate Player
+    function Utility:Spectate(playerOrName)
+        local cam = workspace.CurrentCamera
+        if not cam then return false end
+        if not playerOrName then
+            return self:StopSpectate()
+        end
+        local target = resolvePlayer(playerOrName)
+        if not target or not target.Character then
+            return false
+        end
+        local hum = target.Character:FindFirstChildOfClass("Humanoid")
+        if not hum then return false end
+        State.SpectateTarget = target
+        cam.CameraSubject = hum
+        return true
+    end
+
+    function Utility:StopSpectate()
+        State.SpectateTarget = nil
+        local cam = workspace.CurrentCamera
+        if cam and LocalPlayer and LocalPlayer.Character then
+            local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            if hum then
+                cam.CameraSubject = hum
+            end
+        end
+        return true
+    end
+
+    -- 6. Teleport to Player
+    function Utility:TeleportTo(playerOrName, offset)
+        local target = resolvePlayer(playerOrName)
+        if not target or not target.Character or not LocalPlayer or not LocalPlayer.Character then
+            return false
+        end
+        local tRoot = target.Character:FindFirstChild("HumanoidRootPart") or target.Character.PrimaryPart
+        local myRoot = LocalPlayer.Character:FindFirstChild("HumanoidRootPart") or LocalPlayer.Character.PrimaryPart
+        if not tRoot or not myRoot then
+            return false
+        end
+        local off = offset or Vector3.new(0, 0, 3)
+        myRoot.CFrame = tRoot.CFrame * CFrame.new(off)
+        myRoot.AssemblyLinearVelocity = Vector3.zero
+        return true
+    end
+
+    -- 7. Anti-AFK
+    if LocalPlayer then
+        trackLocal(LocalPlayer.Idled:Connect(function()
+            if Ryn._Unloaded or not State.AntiAFKEnabled then return end
+            pcall(function()
+                VirtualUser:CaptureController()
+                VirtualUser:ClickButton2(Vector2.new())
+            end)
+        end))
+    end
+
+    -- 8. Server Hop / Rejoin
+    function Utility:Rejoin()
+        local ok, err = pcall(function()
+            if game.JobId and game.JobId ~= "" then
+                TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+            else
+                TeleportService:Teleport(game.PlaceId, LocalPlayer)
+            end
+        end)
+        return ok, err
+    end
+
+    function Utility:ServerHop(preferLowPop)
+        local url = string.format(
+            "https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=%s&limit=100",
+            game.PlaceId,
+            preferLowPop and "Asc" or "Desc"
+        )
+        local ok, body = pcall(function()
+            if typeof(game.HttpGet) == "function" then
+                return game:HttpGet(url)
+            end
+            local req = (typeof(request) == "function" and request)
+                or (typeof(http_request) == "function" and http_request)
+            if req then
+                local res = req({ Url = url, Method = "GET" })
+                return res and res.Body
+            end
+            error("No HTTP GET function available")
+        end)
+        if not ok or not body then
+            return false, tostring(body)
+        end
+
+        local decodedOk, data = pcall(function()
+            return HttpService:JSONDecode(body)
+        end)
+        if not decodedOk or type(data) ~= "table" or type(data.data) ~= "table" then
+            return false, "Failed to parse server list"
+        end
+
+        local candidates = {}
+        for _, srv in ipairs(data.data) do
+            if type(srv) == "table" and srv.id and srv.id ~= game.JobId then
+                local playing = tonumber(srv.playing) or 0
+                local maxPlayers = tonumber(srv.maxPlayers) or 0
+                if playing < maxPlayers then
+                    table.insert(candidates, srv.id)
+                end
+            end
+        end
+
+        if #candidates == 0 then
+            return false, "No open servers found"
+        end
+
+        local chosen = candidates[math.random(1, #candidates)]
+        local tpOk, tpErr = pcall(function()
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, chosen, LocalPlayer)
+        end)
+        return tpOk, tpErr
+    end
+
+    -- 9. FPS Booster
+    local function restoreFPSBoost()
+        if not fpsModified then return end
+        pcall(function()
+            Lighting.GlobalShadows = origGlobalShadows
+        end)
+        for inst, props in pairs(savedFPS) do
+            if inst and inst.Parent then
+                for k, v in pairs(props) do
+                    pcall(function() inst[k] = v end)
+                end
+            end
+        end
+        table.clear(savedFPS)
+        fpsModified = false
+    end
+
+    function Utility:SetFPSBoost(enabled)
+        State.FPSBoostEnabled = enabled and true or false
+        if not State.FPSBoostEnabled then
+            restoreFPSBoost()
+            return
+        end
+
+        if not fpsModified then
+            origGlobalShadows = Lighting.GlobalShadows
+            fpsModified = true
+        end
+        pcall(function() Lighting.GlobalShadows = false end)
+
+        for _, inst in ipairs(workspace:GetDescendants()) do
+            if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Smoke")
+                or inst:IsA("Fire") or inst:IsA("Sparkles") or inst:IsA("Beam") then
+                if not savedFPS[inst] then
+                    savedFPS[inst] = { Enabled = inst.Enabled }
+                end
+                inst.Enabled = false
+            elseif inst:IsA("Decal") or inst:IsA("Texture") then
+                if not savedFPS[inst] then
+                    savedFPS[inst] = { Transparency = inst.Transparency }
+                end
+                inst.Transparency = 1
+            end
+        end
+    end
+
+    -- 10. Event Logger
+    local function emitLog(msg, level)
+        if not State.EventLoggerEnabled then return end
+        local stamp = os.date("%H:%M:%S")
+        local line = string.format("[%s] %s", stamp, msg)
+        table.insert(Utility.Logs, line)
+        if #Utility.Logs > 200 then
+            table.remove(Utility.Logs, 1)
+        end
+        if type(State.OnLog) == "function" then
+            pcall(State.OnLog, line, level or "info")
+        end
+    end
+
+    function Utility:SetLogCallback(fn)
+        State.OnLog = fn
+        return self
+    end
+
+    local function hookPlayerDeath(player)
+        local function onChar(char)
+            local hum = char:WaitForChild("Humanoid", 5)
+            if hum then
+                trackLocal(hum.Died:Connect(function()
+                    emitLog("Died: " .. player.Name, "warn")
+                end))
+            end
+        end
+        if player.Character then
+            task.spawn(onChar, player.Character)
+        end
+        trackLocal(player.CharacterAdded:Connect(onChar))
+    end
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        hookPlayerDeath(p)
+    end
+    trackLocal(Players.PlayerAdded:Connect(function(p)
+        emitLog("Joined: " .. p.Name, "info")
+        hookPlayerDeath(p)
+    end))
+    trackLocal(Players.PlayerRemoving:Connect(function(p)
+        emitLog("Left: " .. p.Name, "info")
+        if State.SpectateTarget == p then
+            Utility:StopSpectate()
+        end
+    end))
+
+    -- Track mouse button for Rapid-Fire
+    trackLocal(UserInputService.InputBegan:Connect(function(input, gp)
+        if not gp and input.UserInputType == Enum.UserInputType.MouseButton1 then
+            mouse1Held = true
+        end
+    end))
+    trackLocal(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            mouse1Held = false
+        end
+    end))
+
+    -- Main Heartbeat loop for TriggerBot, Hitbox Expander, Rapid-Fire
+    local trigParams = RaycastParams.new()
+    trigParams.FilterType = Enum.RaycastFilterType.Exclude
+
+    trackLocal(RunService.Heartbeat:Connect(function()
+        if Ryn._Unloaded then
+            Utility:Destroy()
+            return
+        end
+
+        local now = os.clock()
+
+        -- 1. TriggerBot
+        if State.TriggerBotEnabled and (now - lastTriggerTime >= State.TriggerBotDelay) then
+            local cam = workspace.CurrentCamera
+            local myChar = LocalPlayer and LocalPlayer.Character
+            if cam and myChar then
+                trigParams.FilterDescendantsInstances = { myChar }
+                local hit = workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * State.TriggerBotMaxDist, trigParams)
+                if hit and hit.Instance then
+                    local model = hit.Instance:FindFirstAncestorOfClass("Model")
+                    local targetPlayer = model and Players:GetPlayerFromCharacter(model)
+                    if targetPlayer and targetPlayer ~= LocalPlayer and not isTeammate(targetPlayer, State.TriggerBotTeamCheck) then
+                        local hum = model:FindFirstChildOfClass("Humanoid")
+                        if hum and hum.Health > 0 then
+                            lastTriggerTime = now
+                            fireWeapon()
+                        end
+                    end
+                end
+            end
+        end
+
+        -- 2. Hitbox Expander
+        if State.HitboxEnabled then
+            local targetSize = Vector3.new(State.HitboxSize, State.HitboxSize, State.HitboxSize)
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer and p.Character then
+                    local part = p.Character:FindFirstChild(State.HitboxPart)
+                    local hum = p.Character:FindFirstChildOfClass("Humanoid")
+                    if part and part:IsA("BasePart") and hum and hum.Health > 0 and not isTeammate(p, State.HitboxTeamCheck) then
+                        if not savedHitboxes[part] then
+                            savedHitboxes[part] = {
+                                Size = part.Size,
+                                Transparency = part.Transparency,
+                                CanCollide = part.CanCollide,
+                            }
+                        end
+                        part.Size = targetSize
+                        part.Transparency = State.HitboxTransparency
+                        part.CanCollide = false
+                    elseif part and savedHitboxes[part] then
+                        local orig = savedHitboxes[part]
+                        part.Size = orig.Size
+                        part.Transparency = orig.Transparency
+                        part.CanCollide = orig.CanCollide
+                        savedHitboxes[part] = nil
+                    end
+                end
+            end
+        elseif next(savedHitboxes) ~= nil then
+            restoreHitboxes()
+        end
+
+        -- 3. Rapid-Fire / Tool Cooldown Helper
+        if State.RapidFireEnabled then
+            local myChar = LocalPlayer and LocalPlayer.Character
+            local tool = myChar and myChar:FindFirstChildOfClass("Tool")
+            if tool then
+                applyRapidFire(tool)
+                if mouse1Held and (now - lastRapidTime >= State.RapidFireCooldown) then
+                    lastRapidTime = now
+                    pcall(function() tool:Activate() end)
+                end
+            end
+        elseif next(savedToolVals) ~= nil then
+            restoreToolCooldowns()
+        end
+    end))
+
+    if RootGui then
+        trackLocal(RootGui.Destroying:Connect(function()
+            Utility:Destroy()
+        end))
+    end
+
+    function Utility:Set(keyOrTable, value)
+        if type(keyOrTable) == "table" then
+            for k, v in pairs(keyOrTable) do
+                if State[k] ~= nil or k == "OnLog" or k == "SpectateTarget" then
+                    if k == "FPSBoostEnabled" then
+                        self:SetFPSBoost(v)
+                    elseif k == "SpectateTarget" then
+                        self:Spectate(v)
+                    else
+                        State[k] = v
+                    end
+                end
+            end
+        elseif type(keyOrTable) == "string" and (State[keyOrTable] ~= nil or keyOrTable == "OnLog" or keyOrTable == "SpectateTarget") then
+            if keyOrTable == "FPSBoostEnabled" then
+                self:SetFPSBoost(value)
+            elseif keyOrTable == "SpectateTarget" then
+                self:Spectate(value)
+            else
+                State[keyOrTable] = value
+            end
+        end
+        return self
+    end
+
+    function Utility:Get(key)
+        return State[key]
+    end
+
+    function Utility:Destroy()
+        for _, conn in ipairs(connections) do
+            pcall(function() conn:Disconnect() end)
+        end
+        table.clear(connections)
+
+        restoreHitboxes()
+        restoreToolCooldowns()
+        restoreFPSBoost()
+        if State.SpectateTarget then
+            self:StopSpectate()
+        end
+    end
+
+    Ryn.Utility = Utility
+    return Utility
+end

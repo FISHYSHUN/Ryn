@@ -36,6 +36,10 @@ return function(Ryn)
             ZIndex = 81,
         }, body)
         bindTheme(accentLine, { BackgroundColor3 = "Accent" })
+        if Internal.createPixelGradient then
+            Internal.createPixelGradient(body, 0, "TopBar", "WindowBg", 6)
+            Internal.createPixelGradient(accentLine, 0, "Accent", "AccentAlt", 6)
+        end
 
         local iconBox = create("Frame", {
             BackgroundTransparency = 1,

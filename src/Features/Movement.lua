@@ -1,0 +1,391 @@
+--[[
+    Ryn UI Library - Movement Feature Module (Ryn.Movement)
+    10 client-side movement features:
+      1. WalkSpeed Override
+      2. JumpPower Override
+      3. Infinite Jump
+      4. Camera-Relative Fly (with Speed)
+      5. Noclip
+      6. BunnyHop
+      7. Click-to-Teleport (raycast to mouse)
+      8. SpinBot / Anti-Aim Yaw
+      9. Anti-Void Recovery
+     10. Desync / Last-Position Ghost Marker
+]]
+
+return function(Ryn)
+    local Services = Ryn._Services
+    local Players = Services.Players
+    local RunService = Services.RunService
+    local UserInputService = Services.UserInputService
+    local LocalPlayer = Services.LocalPlayer
+    local track = Ryn._Internal.track
+    local RootGui = Ryn._Internal.RootGui
+
+    local Movement = {}
+    local connections = {}
+
+    local function trackLocal(conn)
+        if conn then
+            table.insert(connections, conn)
+            track(conn)
+        end
+        return conn
+    end
+
+    local State = {
+        -- 1. WalkSpeed Override
+        WalkSpeedEnabled = false,
+        WalkSpeed = 32,
+
+        -- 2. JumpPower Override
+        JumpPowerEnabled = false,
+        JumpPower = 75,
+
+        -- 3. Infinite Jump
+        InfiniteJumpEnabled = false,
+
+        -- 4. Camera-Relative Fly
+        FlyEnabled = false,
+        FlySpeed = 60,
+
+        -- 5. Noclip
+        NoclipEnabled = false,
+
+        -- 6. BunnyHop
+        BunnyHopEnabled = false,
+        BunnyHopSpeed = 34,
+
+        -- 7. Click-to-Teleport
+        ClickTPEnabled = false,
+        ClickTPRequireCtrl = true,
+
+        -- 8. SpinBot / Anti-Aim Yaw
+        SpinBotEnabled = false,
+        SpinSpeed = 25,
+        SpinMode = "Spin", -- "Spin" | "Jitter"
+
+        -- 9. Anti-Void Recovery
+        AntiVoidEnabled = false,
+        AntiVoidY = -100,
+
+        -- 10. Desync / Last-Position Ghost Marker
+        GhostMarkerEnabled = false,
+        GhostColor = Color3.fromRGB(116, 179, 255),
+        GhostTransparency = 0.5,
+        GhostUpdateInterval = 0.35,
+    }
+
+    Movement.State = State
+
+    local origWalkSpeed = 16
+    local origJumpPower = 50
+    local origUseJumpPower = true
+    local capturedWalk = false
+    local capturedJump = false
+    local wasFlying = false
+    local wasSpinning = false
+    local savedCollide = {} -- [BasePart] = boolean
+    local lastSafeCFrame = nil
+    local spinAngle = 0
+    local jitterFlip = false
+    local lastGhostUpdate = 0
+    local ghostPart = nil
+
+    local function getCharParts()
+        local char = LocalPlayer and LocalPlayer.Character
+        if not char then return nil, nil, nil end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local root = char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart
+        return char, hum, root
+    end
+
+    local function restoreWalkSpeed(hum)
+        if capturedWalk and hum then
+            pcall(function() hum.WalkSpeed = origWalkSpeed end)
+            capturedWalk = false
+        end
+    end
+
+    local function restoreJumpPower(hum)
+        if capturedJump and hum then
+            pcall(function()
+                hum.UseJumpPower = origUseJumpPower
+                hum.JumpPower = origJumpPower
+            end)
+            capturedJump = false
+        end
+    end
+
+    local function restoreNoclip()
+        for part, canCol in pairs(savedCollide) do
+            if part and part.Parent then
+                pcall(function() part.CanCollide = canCol end)
+            end
+        end
+        table.clear(savedCollide)
+    end
+
+    local function destroyGhost()
+        if ghostPart then
+            pcall(function() ghostPart:Destroy() end)
+            ghostPart = nil
+        end
+    end
+
+    local function ensureGhost()
+        if ghostPart and ghostPart.Parent then
+            return ghostPart
+        end
+        local p = Instance.new("Part")
+        p.Name = "RynGhostMarker"
+        p.Anchored = true
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.Material = Enum.Material.ForceField
+        p.Size = Vector3.new(2.2, 5.2, 1.4)
+        p.Color = State.GhostColor
+        p.Transparency = State.GhostTransparency
+        p.Parent = workspace.CurrentCamera or workspace
+        ghostPart = p
+        return p
+    end
+
+    function Movement:TeleportToMouse()
+        local char, _, root = getCharParts()
+        local cam = workspace.CurrentCamera
+        if not char or not root or not cam then return false end
+
+        local mousePos = UserInputService:GetMouseLocation()
+        local ray = cam:ViewportPointToRay(mousePos.X, mousePos.Y)
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { char }
+
+        local hit = workspace:Raycast(ray.Origin, ray.Direction * 2500, params)
+        if hit then
+            root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3.2, 0)) * (root.CFrame - root.CFrame.Position)
+            root.AssemblyLinearVelocity = Vector3.zero
+            return true
+        end
+        return false
+    end
+
+    function Movement:DropGhostHere()
+        local _, _, root = getCharParts()
+        if not root then return end
+        local g = ensureGhost()
+        g.CFrame = root.CFrame
+        g.Color = State.GhostColor
+        g.Transparency = State.GhostTransparency
+    end
+
+    -- 3. Infinite Jump
+    trackLocal(UserInputService.JumpRequest:Connect(function()
+        if Ryn._Unloaded or not State.InfiniteJumpEnabled then return end
+        local _, hum = getCharParts()
+        if hum and hum.Health > 0 then
+            hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end))
+
+    -- 7. Click-to-Teleport
+    trackLocal(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if Ryn._Unloaded or gameProcessed or not State.ClickTPEnabled then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            if State.ClickTPRequireCtrl then
+                local ctrlDown = UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)
+                    or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)
+                if not ctrlDown then return end
+            end
+            Movement:TeleportToMouse()
+        end
+    end))
+
+    -- 5. Noclip (Stepped runs before physics)
+    trackLocal(RunService.Stepped:Connect(function()
+        if Ryn._Unloaded then return end
+        local char = LocalPlayer and LocalPlayer.Character
+        if State.NoclipEnabled and char then
+            for _, inst in ipairs(char:GetDescendants()) do
+                if inst:IsA("BasePart") then
+                    if savedCollide[inst] == nil then
+                        savedCollide[inst] = inst.CanCollide
+                    end
+                    inst.CanCollide = false
+                end
+            end
+        elseif next(savedCollide) ~= nil then
+            restoreNoclip()
+        end
+    end))
+
+    -- Main movement loop (Heartbeat)
+    trackLocal(RunService.Heartbeat:Connect(function(dt)
+        if Ryn._Unloaded then
+            Movement:Destroy()
+            return
+        end
+
+        local _, hum, root = getCharParts()
+        if not hum or not root or hum.Health <= 0 then
+            return
+        end
+
+        -- 1. WalkSpeed Override
+        if State.WalkSpeedEnabled then
+            if not capturedWalk then
+                origWalkSpeed = hum.WalkSpeed
+                capturedWalk = true
+            end
+            hum.WalkSpeed = State.WalkSpeed
+        elseif capturedWalk then
+            restoreWalkSpeed(hum)
+        end
+
+        -- 2. JumpPower Override
+        if State.JumpPowerEnabled then
+            if not capturedJump then
+                origUseJumpPower = hum.UseJumpPower
+                origJumpPower = hum.JumpPower
+                capturedJump = true
+            end
+            hum.UseJumpPower = true
+            hum.JumpPower = State.JumpPower
+        elseif capturedJump then
+            restoreJumpPower(hum)
+        end
+
+        -- 4. Camera-Relative Fly
+        if State.FlyEnabled then
+            wasFlying = true
+            hum.PlatformStand = true
+            local cam = workspace.CurrentCamera
+            local move = Vector3.zero
+            if cam then
+                local cf = cam.CFrame
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += cf.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= cf.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += cf.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= cf.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then
+                    move += Vector3.yAxis
+                end
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then
+                    move -= Vector3.yAxis
+                end
+            end
+            if move.Magnitude > 0 then
+                move = move.Unit * State.FlySpeed
+            end
+            root.AssemblyLinearVelocity = move
+        elseif wasFlying then
+            wasFlying = false
+            hum.PlatformStand = false
+            root.AssemblyLinearVelocity = Vector3.zero
+        end
+
+        -- 6. BunnyHop
+        if State.BunnyHopEnabled and not State.FlyEnabled then
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                if hum.FloorMaterial ~= Enum.Material.Air then
+                    hum:ChangeState(Enum.HumanoidStateType.Jumping)
+                end
+                local moveDir = hum.MoveDirection
+                if moveDir.Magnitude > 0 then
+                    local vel = root.AssemblyLinearVelocity
+                    root.AssemblyLinearVelocity = Vector3.new(
+                        moveDir.X * State.BunnyHopSpeed,
+                        vel.Y,
+                        moveDir.Z * State.BunnyHopSpeed
+                    )
+                end
+            end
+        end
+
+        -- 8. SpinBot / Anti-Aim Yaw
+        if State.SpinBotEnabled then
+            wasSpinning = true
+            hum.AutoRotate = false
+            if State.SpinMode == "Jitter" then
+                jitterFlip = not jitterFlip
+                local yaw = jitterFlip and math.rad(90) or math.rad(-90)
+                root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
+            else
+                spinAngle = (spinAngle + dt * State.SpinSpeed) % (math.pi * 2)
+                root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, spinAngle, 0)
+            end
+        elseif wasSpinning then
+            wasSpinning = false
+            hum.AutoRotate = true
+        end
+
+        -- 9. Anti-Void Recovery
+        if hum.FloorMaterial ~= Enum.Material.Air and root.Position.Y > State.AntiVoidY + 10 then
+            lastSafeCFrame = root.CFrame
+        end
+        if State.AntiVoidEnabled and root.Position.Y < State.AntiVoidY then
+            if lastSafeCFrame then
+                root.CFrame = lastSafeCFrame + Vector3.new(0, 3, 0)
+                root.AssemblyLinearVelocity = Vector3.zero
+            end
+        end
+
+        -- 10. Desync / Last-Position Ghost Marker
+        if State.GhostMarkerEnabled then
+            local now = os.clock()
+            if now - lastGhostUpdate >= State.GhostUpdateInterval then
+                lastGhostUpdate = now
+                Movement:DropGhostHere()
+            end
+        elseif ghostPart then
+            destroyGhost()
+        end
+    end))
+
+    if RootGui then
+        trackLocal(RootGui.Destroying:Connect(function()
+            Movement:Destroy()
+        end))
+    end
+
+    function Movement:Set(keyOrTable, value)
+        if type(keyOrTable) == "table" then
+            for k, v in pairs(keyOrTable) do
+                if State[k] ~= nil then
+                    State[k] = v
+                end
+            end
+        elseif type(keyOrTable) == "string" and State[keyOrTable] ~= nil then
+            State[keyOrTable] = value
+        end
+        return self
+    end
+
+    function Movement:Get(key)
+        return State[key]
+    end
+
+    function Movement:Destroy()
+        for _, conn in ipairs(connections) do
+            pcall(function() conn:Disconnect() end)
+        end
+        table.clear(connections)
+
+        local _, hum = getCharParts()
+        restoreWalkSpeed(hum)
+        restoreJumpPower(hum)
+        restoreNoclip()
+        if hum then
+            pcall(function()
+                hum.PlatformStand = false
+                hum.AutoRotate = true
+            end)
+        end
+        destroyGhost()
+    end
+
+    Ryn.Movement = Movement
+    return Movement
+end

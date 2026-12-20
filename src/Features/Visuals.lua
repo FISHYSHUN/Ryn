@@ -1,0 +1,814 @@
+--[[
+    Ryn UI Library - Visuals Feature Module (Ryn.Visuals)
+    10 client-side visual features:
+      1. 2D Box ESP (Drawing with ScreenGui fallback)
+      2. Name + Distance Tags
+      3. Health Bar ESP
+      4. Tracers (Bottom / Center / Mouse)
+      5. Player Look-Direction Raycast Line
+      6. Skeleton / Bone ESP (R15 & R6)
+      7. Chams (Highlight)
+      8. Out-of-FOV Arrows
+      9. World Ambience (Brightness / ClockTime / NoFog)
+     10. Fullbright + Camera FOV
+]]
+
+return function(Ryn)
+    local Services = Ryn._Services
+    local Players = Services.Players
+    local RunService = Services.RunService
+    local UserInputService = Services.UserInputService
+    local LocalPlayer = Services.LocalPlayer
+    local Lighting = Services.getService("Lighting")
+    local track = Ryn._Internal.track
+    local RootGui = Ryn._Internal.RootGui
+
+    local HAS_DRAWING = typeof(Drawing) == "table" and typeof(Drawing.new) == "function"
+    if not HAS_DRAWING and typeof(Drawing) == "function" then
+        HAS_DRAWING = true
+    end
+
+    local Visuals = {}
+    local connections = {}
+
+    local function trackLocal(conn)
+        if conn then
+            table.insert(connections, conn)
+            track(conn)
+        end
+        return conn
+    end
+
+    local State = {
+        Enabled = true,
+        TeamCheck = false,
+        MaxDistance = 2000,
+
+        -- 1. 2D Box ESP
+        BoxEnabled = false,
+        BoxColor = Color3.fromRGB(116, 179, 255),
+        BoxFilled = false,
+        BoxFillTransparency = 0.8,
+        BoxThickness = 1,
+
+        -- 2. Name + Distance Tags
+        NameEnabled = false,
+        DistanceEnabled = false,
+        ShowDisplayName = false,
+        TextColor = Color3.fromRGB(240, 240, 245),
+        TextSize = 13,
+
+        -- 3. Health Bar ESP
+        HealthBarEnabled = false,
+        HealthBarWidth = 3,
+
+        -- 4. Tracers
+        TracerEnabled = false,
+        TracerOrigin = "Bottom", -- "Bottom" | "Center" | "Mouse"
+        TracerColor = Color3.fromRGB(116, 179, 255),
+        TracerThickness = 1,
+
+        -- 5. Look-Direction Raycast Line
+        LookRayEnabled = false,
+        LookRayLength = 14,
+        LookRayColor = Color3.fromRGB(255, 200, 90),
+        LookRayThickness = 1.5,
+
+        -- 6. Skeleton / Bone ESP
+        SkeletonEnabled = false,
+        SkeletonColor = Color3.fromRGB(255, 255, 255),
+        SkeletonThickness = 1,
+
+        -- 7. Chams (Highlight)
+        ChamsEnabled = false,
+        ChamsFillColor = Color3.fromRGB(116, 179, 255),
+        ChamsOutlineColor = Color3.fromRGB(255, 255, 255),
+        ChamsFillTransparency = 0.55,
+        ChamsOutlineTransparency = 0,
+        ChamsDepthMode = "AlwaysOnTop", -- "AlwaysOnTop" | "Occluded"
+
+        -- 8. Out-of-FOV Arrows
+        OOFArrowsEnabled = false,
+        OOFArrowColor = Color3.fromRGB(255, 110, 110),
+        OOFArrowRadius = 180,
+        OOFArrowSize = 12,
+
+        -- 9. World Ambience
+        AmbienceEnabled = false,
+        Brightness = 2,
+        ClockTime = 14,
+        AmbientColor = Color3.fromRGB(128, 128, 128),
+        OutdoorAmbientColor = Color3.fromRGB(128, 128, 128),
+        NoFog = false,
+
+        -- 10. Fullbright + Camera FOV
+        FullbrightEnabled = false,
+        FOVEnabled = false,
+        CameraFOV = 70,
+    }
+
+    Visuals.State = State
+
+    -- Fallback ScreenGui container inside RootGui
+    local EspFolder = Instance.new("Folder")
+    EspFolder.Name = "RynVisualsESP"
+    if RootGui then
+        EspFolder.Parent = RootGui
+    end
+
+    -- Saved original Lighting & Camera values
+    local origLighting = {
+        Brightness = Lighting.Brightness,
+        ClockTime = Lighting.ClockTime,
+        Ambient = Lighting.Ambient,
+        OutdoorAmbient = Lighting.OutdoorAmbient,
+        FogEnd = Lighting.FogEnd,
+        FogStart = Lighting.FogStart,
+        GlobalShadows = Lighting.GlobalShadows,
+    }
+    local lightingModified = false
+    local origFOV = workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or 70
+    local fovModified = false
+
+    local R15_BONES = {
+        { "Head", "UpperTorso" },
+        { "UpperTorso", "LowerTorso" },
+        { "UpperTorso", "LeftUpperArm" },
+        { "LeftUpperArm", "LeftLowerArm" },
+        { "LeftLowerArm", "LeftHand" },
+        { "UpperTorso", "RightUpperArm" },
+        { "RightUpperArm", "RightLowerArm" },
+        { "RightLowerArm", "RightHand" },
+        { "LowerTorso", "LeftUpperLeg" },
+        { "LeftUpperLeg", "LeftLowerLeg" },
+        { "LeftLowerLeg", "LeftFoot" },
+        { "LowerTorso", "RightUpperLeg" },
+        { "RightUpperLeg", "RightLowerLeg" },
+        { "RightLowerLeg", "RightFoot" },
+    }
+
+    local R6_BONES = {
+        { "Head", "Torso" },
+        { "Torso", "Left Arm" },
+        { "Torso", "Right Arm" },
+        { "Torso", "Left Leg" },
+        { "Torso", "Right Leg" },
+    }
+
+    -- Drawing / Gui primitive wrappers
+    local function newDrawing(kind, props)
+        if HAS_DRAWING then
+            local ok, obj = pcall(Drawing.new, kind)
+            if ok and obj then
+                if props then
+                    for k, v in pairs(props) do
+                        pcall(function() obj[k] = v end)
+                    end
+                end
+                return obj
+            end
+        end
+        return nil
+    end
+
+    local function safeRemoveDrawing(obj)
+        if not obj then return end
+        pcall(function()
+            if typeof(obj.Remove) == "function" then
+                obj:Remove()
+            elseif typeof(obj.Destroy) == "function" then
+                obj:Destroy()
+            end
+        end)
+    end
+
+    local function setLineGui(frame, p1, p2, color, thickness, visible)
+        if not visible then
+            frame.Visible = false
+            return
+        end
+        local dx = p2.X - p1.X
+        local dy = p2.Y - p1.Y
+        local len = math.sqrt(dx * dx + dy * dy)
+        if len < 1 then
+            frame.Visible = false
+            return
+        end
+        local cx = (p1.X + p2.X) * 0.5
+        local cy = (p1.Y + p2.Y) * 0.5
+        frame.Position = UDim2.fromOffset(cx, cy)
+        frame.Size = UDim2.fromOffset(len, thickness or 1)
+        frame.Rotation = math.deg(math.atan2(dy, dx))
+        frame.BackgroundColor3 = color
+        frame.Visible = true
+    end
+
+    local function makeGuiLine(name)
+        local f = Instance.new("Frame")
+        f.Name = name or "Line"
+        f.AnchorPoint = Vector2.new(0.5, 0.5)
+        f.BorderSizePixel = 0
+        f.Visible = false
+        f.Parent = EspFolder
+        return f
+    end
+
+    -- Per-player ESP entry
+    local PlayerEntries = {}
+
+    local function createEntry(player)
+        if player == LocalPlayer or PlayerEntries[player] then
+            return
+        end
+
+        local entry = {
+            Player = player,
+            UsingDrawing = HAS_DRAWING,
+            Bones = {},
+        }
+
+        if HAS_DRAWING then
+            entry.Box = newDrawing("Square", { Visible = false, Filled = false, Thickness = 1 })
+            entry.BoxFill = newDrawing("Square", { Visible = false, Filled = true })
+            entry.Name = newDrawing("Text", { Visible = false, Center = true, Outline = true, Size = 13 })
+            entry.HealthBg = newDrawing("Square", { Visible = false, Filled = true, Color = Color3.new(0, 0, 0) })
+            entry.HealthBar = newDrawing("Square", { Visible = false, Filled = true })
+            entry.Tracer = newDrawing("Line", { Visible = false, Thickness = 1 })
+            entry.LookRay = newDrawing("Line", { Visible = false, Thickness = 1.5 })
+            entry.OOFArrow = newDrawing("Triangle", { Visible = false, Filled = true })
+            for i = 1, #R15_BONES do
+                entry.Bones[i] = newDrawing("Line", { Visible = false, Thickness = 1 })
+            end
+        else
+            -- ScreenGui fallback
+            local box = Instance.new("Frame")
+            box.Name = player.Name .. "_Box"
+            box.BackgroundTransparency = 1
+            box.BorderSizePixel = 0
+            box.Visible = false
+            box.Parent = EspFolder
+            local stroke = Instance.new("UIStroke")
+            stroke.Thickness = 1
+            stroke.Parent = box
+            entry.GuiBox = box
+            entry.GuiBoxStroke = stroke
+
+            local lbl = Instance.new("TextLabel")
+            lbl.Name = player.Name .. "_Tag"
+            lbl.BackgroundTransparency = 1
+            lbl.Font = Enum.Font.Code
+            lbl.TextSize = 13
+            lbl.TextStrokeTransparency = 0.25
+            lbl.Size = UDim2.fromOffset(200, 18)
+            lbl.AnchorPoint = Vector2.new(0.5, 1)
+            lbl.Visible = false
+            lbl.Parent = EspFolder
+            entry.GuiTag = lbl
+
+            local hBg = Instance.new("Frame")
+            hBg.Name = player.Name .. "_HBg"
+            hBg.BackgroundColor3 = Color3.new(0, 0, 0)
+            hBg.BorderSizePixel = 0
+            hBg.Visible = false
+            hBg.Parent = EspFolder
+            entry.GuiHealthBg = hBg
+
+            local hBar = Instance.new("Frame")
+            hBar.Name = player.Name .. "_HBar"
+            hBar.BorderSizePixel = 0
+            hBar.Visible = false
+            hBar.Parent = EspFolder
+            entry.GuiHealthBar = hBar
+
+            entry.GuiTracer = makeGuiLine(player.Name .. "_Tracer")
+            entry.GuiLookRay = makeGuiLine(player.Name .. "_LookRay")
+
+            local arrow = Instance.new("TextLabel")
+            arrow.Name = player.Name .. "_OOF"
+            arrow.BackgroundTransparency = 1
+            arrow.Font = Enum.Font.Code
+            arrow.Text = ">"
+            arrow.TextSize = 16
+            arrow.AnchorPoint = Vector2.new(0.5, 0.5)
+            arrow.Size = UDim2.fromOffset(20, 20)
+            arrow.Visible = false
+            arrow.Parent = EspFolder
+            entry.GuiOOF = arrow
+
+            for i = 1, #R15_BONES do
+                entry.Bones[i] = makeGuiLine(player.Name .. "_Bone" .. i)
+            end
+        end
+
+        local hl = Instance.new("Highlight")
+        hl.Name = "RynChams_" .. player.Name
+        hl.Enabled = false
+        hl.Parent = EspFolder
+        entry.Highlight = hl
+
+        PlayerEntries[player] = entry
+    end
+
+    local function hideEntry(entry)
+        if entry.UsingDrawing then
+            if entry.Box then entry.Box.Visible = false end
+            if entry.BoxFill then entry.BoxFill.Visible = false end
+            if entry.Name then entry.Name.Visible = false end
+            if entry.HealthBg then entry.HealthBg.Visible = false end
+            if entry.HealthBar then entry.HealthBar.Visible = false end
+            if entry.Tracer then entry.Tracer.Visible = false end
+            if entry.LookRay then entry.LookRay.Visible = false end
+            if entry.OOFArrow then entry.OOFArrow.Visible = false end
+            for _, b in ipairs(entry.Bones) do
+                if b then b.Visible = false end
+            end
+        else
+            if entry.GuiBox then entry.GuiBox.Visible = false end
+            if entry.GuiTag then entry.GuiTag.Visible = false end
+            if entry.GuiHealthBg then entry.GuiHealthBg.Visible = false end
+            if entry.GuiHealthBar then entry.GuiHealthBar.Visible = false end
+            if entry.GuiTracer then entry.GuiTracer.Visible = false end
+            if entry.GuiLookRay then entry.GuiLookRay.Visible = false end
+            if entry.GuiOOF then entry.GuiOOF.Visible = false end
+            for _, b in ipairs(entry.Bones) do
+                if b then b.Visible = false end
+            end
+        end
+        if entry.Highlight then
+            entry.Highlight.Enabled = false
+            entry.Highlight.Adornee = nil
+        end
+    end
+
+    local function destroyEntry(player)
+        local entry = PlayerEntries[player]
+        if not entry then return end
+        PlayerEntries[player] = nil
+        if entry.UsingDrawing then
+            safeRemoveDrawing(entry.Box)
+            safeRemoveDrawing(entry.BoxFill)
+            safeRemoveDrawing(entry.Name)
+            safeRemoveDrawing(entry.HealthBg)
+            safeRemoveDrawing(entry.HealthBar)
+            safeRemoveDrawing(entry.Tracer)
+            safeRemoveDrawing(entry.LookRay)
+            safeRemoveDrawing(entry.OOFArrow)
+            for _, b in ipairs(entry.Bones) do
+                safeRemoveDrawing(b)
+            end
+        else
+            if entry.GuiBox then entry.GuiBox:Destroy() end
+            if entry.GuiTag then entry.GuiTag:Destroy() end
+            if entry.GuiHealthBg then entry.GuiHealthBg:Destroy() end
+            if entry.GuiHealthBar then entry.GuiHealthBar:Destroy() end
+            if entry.GuiTracer then entry.GuiTracer:Destroy() end
+            if entry.GuiLookRay then entry.GuiLookRay:Destroy() end
+            if entry.GuiOOF then entry.GuiOOF:Destroy() end
+            for _, b in ipairs(entry.Bones) do
+                if b then b:Destroy() end
+            end
+        end
+        if entry.Highlight then
+            entry.Highlight:Destroy()
+        end
+    end
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        createEntry(p)
+    end
+    trackLocal(Players.PlayerAdded:Connect(createEntry))
+    trackLocal(Players.PlayerRemoving:Connect(destroyEntry))
+
+    local function isTeammate(player)
+        if not State.TeamCheck or not LocalPlayer then
+            return false
+        end
+        if player.Team ~= nil and LocalPlayer.Team ~= nil then
+            return player.Team == LocalPlayer.Team
+        end
+        return false
+    end
+
+    local function restoreLighting()
+        if not lightingModified then return end
+        pcall(function()
+            Lighting.Brightness = origLighting.Brightness
+            Lighting.ClockTime = origLighting.ClockTime
+            Lighting.Ambient = origLighting.Ambient
+            Lighting.OutdoorAmbient = origLighting.OutdoorAmbient
+            Lighting.FogEnd = origLighting.FogEnd
+            Lighting.FogStart = origLighting.FogStart
+            Lighting.GlobalShadows = origLighting.GlobalShadows
+        end)
+        lightingModified = false
+    end
+
+    local function restoreFOV()
+        if not fovModified then return end
+        local cam = workspace.CurrentCamera
+        if cam then
+            pcall(function()
+                cam.FieldOfView = origFOV
+            end)
+        end
+        fovModified = false
+    end
+
+    local function applyWorldAndCamera()
+        if State.FullbrightEnabled then
+            lightingModified = true
+            Lighting.Brightness = 2
+            Lighting.ClockTime = 14
+            Lighting.Ambient = Color3.new(1, 1, 1)
+            Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
+            Lighting.GlobalShadows = false
+            Lighting.FogEnd = 1e6
+        elseif State.AmbienceEnabled then
+            lightingModified = true
+            Lighting.Brightness = State.Brightness
+            Lighting.ClockTime = State.ClockTime
+            Lighting.Ambient = State.AmbientColor
+            Lighting.OutdoorAmbient = State.OutdoorAmbientColor
+            if State.NoFog then
+                Lighting.FogEnd = 1e6
+                Lighting.FogStart = 1e6
+            end
+        elseif lightingModified then
+            restoreLighting()
+        end
+
+        local cam = workspace.CurrentCamera
+        if cam then
+            if State.FOVEnabled then
+                if not fovModified then
+                    origFOV = cam.FieldOfView
+                    fovModified = true
+                end
+                cam.FieldOfView = State.CameraFOV
+            elseif fovModified then
+                restoreFOV()
+            end
+        end
+    end
+
+    local rayParams = RaycastParams.new()
+    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+    local function updatePlayerESP(entry, cam, viewport)
+        local player = entry.Player
+        local char = player.Character
+        if not State.Enabled or not char or isTeammate(player) then
+            hideEntry(entry)
+            return
+        end
+
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local root = char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart
+        local head = char:FindFirstChild("Head")
+        if not hum or not root or hum.Health <= 0 then
+            hideEntry(entry)
+            return
+        end
+
+        local dist = (cam.CFrame.Position - root.Position).Magnitude
+        if dist > State.MaxDistance then
+            hideEntry(entry)
+            return
+        end
+
+        -- 7. Chams (Highlight)
+        if entry.Highlight then
+            if State.ChamsEnabled then
+                entry.Highlight.Adornee = char
+                entry.Highlight.FillColor = State.ChamsFillColor
+                entry.Highlight.OutlineColor = State.ChamsOutlineColor
+                entry.Highlight.FillTransparency = State.ChamsFillTransparency
+                entry.Highlight.OutlineTransparency = State.ChamsOutlineTransparency
+                entry.Highlight.DepthMode = State.ChamsDepthMode == "Occluded"
+                    and Enum.HighlightDepthMode.Occluded
+                    or Enum.HighlightDepthMode.AlwaysOnTop
+                entry.Highlight.Enabled = true
+            else
+                entry.Highlight.Enabled = false
+                entry.Highlight.Adornee = nil
+            end
+        end
+
+        local rootScreen, onScreen = cam:WorldToViewportPoint(root.Position)
+        local isBehind = rootScreen.Z <= 0
+        local inViewport = onScreen and rootScreen.X >= 0 and rootScreen.X <= viewport.X and rootScreen.Y >= 0 and rootScreen.Y <= viewport.Y
+
+        -- 8. Out-of-FOV Arrows
+        if State.OOFArrowsEnabled and (isBehind or not inViewport) then
+            local camCF = cam.CFrame
+            local rel = camCF:PointToObjectSpace(root.Position)
+            local angle = math.atan2(rel.Y, rel.X)
+            if isBehind then
+                angle = math.atan2(-rel.Y, -rel.X)
+            end
+            local dir = Vector2.new(math.cos(angle), -math.sin(angle))
+            local center = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
+            local tip = center + dir * State.OOFArrowRadius
+            local perp = Vector2.new(-dir.Y, dir.X)
+            local sz = State.OOFArrowSize
+
+            if entry.UsingDrawing and entry.OOFArrow then
+                entry.OOFArrow.PointA = tip
+                entry.OOFArrow.PointB = tip - dir * sz + perp * (sz * 0.6)
+                entry.OOFArrow.PointC = tip - dir * sz - perp * (sz * 0.6)
+                entry.OOFArrow.Color = State.OOFArrowColor
+                entry.OOFArrow.Visible = true
+            elseif entry.GuiOOF then
+                entry.GuiOOF.Position = UDim2.fromOffset(tip.X, tip.Y)
+                entry.GuiOOF.Rotation = math.deg(math.atan2(dir.Y, dir.X))
+                entry.GuiOOF.TextColor3 = State.OOFArrowColor
+                entry.GuiOOF.Visible = true
+            end
+        else
+            if entry.OOFArrow then entry.OOFArrow.Visible = false end
+            if entry.GuiOOF then entry.GuiOOF.Visible = false end
+        end
+
+        if isBehind then
+            -- Hide 2D screen projections when behind camera
+            if entry.Box then entry.Box.Visible = false end
+            if entry.BoxFill then entry.BoxFill.Visible = false end
+            if entry.Name then entry.Name.Visible = false end
+            if entry.HealthBg then entry.HealthBg.Visible = false end
+            if entry.HealthBar then entry.HealthBar.Visible = false end
+            if entry.Tracer then entry.Tracer.Visible = false end
+            if entry.LookRay then entry.LookRay.Visible = false end
+            if entry.GuiBox then entry.GuiBox.Visible = false end
+            if entry.GuiTag then entry.GuiTag.Visible = false end
+            if entry.GuiHealthBg then entry.GuiHealthBg.Visible = false end
+            if entry.GuiHealthBar then entry.GuiHealthBar.Visible = false end
+            if entry.GuiTracer then entry.GuiTracer.Visible = false end
+            if entry.GuiLookRay then entry.GuiLookRay.Visible = false end
+            for _, b in ipairs(entry.Bones) do
+                if b then b.Visible = false end
+            end
+            return
+        end
+
+        -- Compute 2D bounding box from head top & feet bottom
+        local topWorld = (head and head.Position or root.Position) + Vector3.new(0, 1.1, 0)
+        local botWorld = root.Position - Vector3.new(0, 3.0, 0)
+        local topPos = cam:WorldToViewportPoint(topWorld)
+        local botPos = cam:WorldToViewportPoint(botWorld)
+        local boxH = math.max(12, math.abs(botPos.Y - topPos.Y))
+        local boxW = boxH * 0.58
+        local boxX = rootScreen.X - boxW * 0.5
+        local boxY = topPos.Y
+
+        -- 1. 2D Box ESP
+        if entry.UsingDrawing then
+            if State.BoxEnabled then
+                entry.Box.Position = Vector2.new(boxX, boxY)
+                entry.Box.Size = Vector2.new(boxW, boxH)
+                entry.Box.Color = State.BoxColor
+                entry.Box.Thickness = State.BoxThickness
+                entry.Box.Visible = true
+
+                if State.BoxFilled then
+                    entry.BoxFill.Position = Vector2.new(boxX, boxY)
+                    entry.BoxFill.Size = Vector2.new(boxW, boxH)
+                    entry.BoxFill.Color = State.BoxColor
+                    entry.BoxFill.Transparency = 1 - State.BoxFillTransparency
+                    entry.BoxFill.Visible = true
+                else
+                    entry.BoxFill.Visible = false
+                end
+            else
+                entry.Box.Visible = false
+                entry.BoxFill.Visible = false
+            end
+        else
+            if State.BoxEnabled then
+                entry.GuiBox.Position = UDim2.fromOffset(boxX, boxY)
+                entry.GuiBox.Size = UDim2.fromOffset(boxW, boxH)
+                entry.GuiBoxStroke.Color = State.BoxColor
+                entry.GuiBoxStroke.Thickness = State.BoxThickness
+                entry.GuiBox.BackgroundColor3 = State.BoxColor
+                entry.GuiBox.BackgroundTransparency = State.BoxFilled and State.BoxFillTransparency or 1
+                entry.GuiBox.Visible = true
+            else
+                entry.GuiBox.Visible = false
+            end
+        end
+
+        -- 2. Name + Distance Tags
+        if State.NameEnabled or State.DistanceEnabled then
+            local parts = {}
+            if State.NameEnabled then
+                table.insert(parts, State.ShowDisplayName and player.DisplayName or player.Name)
+            end
+            if State.DistanceEnabled then
+                table.insert(parts, string.format("[%dm]", math.floor(dist + 0.5)))
+            end
+            local text = table.concat(parts, " ")
+            if entry.UsingDrawing then
+                entry.Name.Text = text
+                entry.Name.Size = State.TextSize
+                entry.Name.Color = State.TextColor
+                entry.Name.Position = Vector2.new(rootScreen.X, boxY - State.TextSize - 3)
+                entry.Name.Visible = true
+            else
+                entry.GuiTag.Text = text
+                entry.GuiTag.TextSize = State.TextSize
+                entry.GuiTag.TextColor3 = State.TextColor
+                entry.GuiTag.Position = UDim2.fromOffset(rootScreen.X, boxY - 2)
+                entry.GuiTag.Visible = true
+            end
+        else
+            if entry.Name then entry.Name.Visible = false end
+            if entry.GuiTag then entry.GuiTag.Visible = false end
+        end
+
+        -- 3. Health Bar ESP
+        if State.HealthBarEnabled then
+            local frac = math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1)
+            local barW = State.HealthBarWidth
+            local barX = boxX - barW - 4
+            local fillH = math.max(1, boxH * frac)
+            local barColor = Color3.fromRGB(
+                math.floor(255 * (1 - frac)),
+                math.floor(255 * frac),
+                60
+            )
+            if entry.UsingDrawing then
+                entry.HealthBg.Position = Vector2.new(barX - 1, boxY - 1)
+                entry.HealthBg.Size = Vector2.new(barW + 2, boxH + 2)
+                entry.HealthBg.Visible = true
+
+                entry.HealthBar.Position = Vector2.new(barX, boxY + (boxH - fillH))
+                entry.HealthBar.Size = Vector2.new(barW, fillH)
+                entry.HealthBar.Color = barColor
+                entry.HealthBar.Visible = true
+            else
+                entry.GuiHealthBg.Position = UDim2.fromOffset(barX - 1, boxY - 1)
+                entry.GuiHealthBg.Size = UDim2.fromOffset(barW + 2, boxH + 2)
+                entry.GuiHealthBg.Visible = true
+
+                entry.GuiHealthBar.Position = UDim2.fromOffset(barX, boxY + (boxH - fillH))
+                entry.GuiHealthBar.Size = UDim2.fromOffset(barW, fillH)
+                entry.GuiHealthBar.BackgroundColor3 = barColor
+                entry.GuiHealthBar.Visible = true
+            end
+        else
+            if entry.HealthBg then entry.HealthBg.Visible = false end
+            if entry.HealthBar then entry.HealthBar.Visible = false end
+            if entry.GuiHealthBg then entry.GuiHealthBg.Visible = false end
+            if entry.GuiHealthBar then entry.GuiHealthBar.Visible = false end
+        end
+
+        -- 4. Tracers
+        if State.TracerEnabled then
+            local origin
+            if State.TracerOrigin == "Center" then
+                origin = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
+            elseif State.TracerOrigin == "Mouse" then
+                origin = UserInputService:GetMouseLocation()
+            else
+                origin = Vector2.new(viewport.X * 0.5, viewport.Y)
+            end
+            local targetPt = Vector2.new(rootScreen.X, boxY + boxH)
+            if entry.UsingDrawing then
+                entry.Tracer.From = origin
+                entry.Tracer.To = targetPt
+                entry.Tracer.Color = State.TracerColor
+                entry.Tracer.Thickness = State.TracerThickness
+                entry.Tracer.Visible = true
+            else
+                setLineGui(entry.GuiTracer, origin, targetPt, State.TracerColor, State.TracerThickness, true)
+            end
+        else
+            if entry.Tracer then entry.Tracer.Visible = false end
+            if entry.GuiTracer then entry.GuiTracer.Visible = false end
+        end
+
+        -- 5. Player Look-Direction Raycast Line
+        if State.LookRayEnabled and head then
+            rayParams.FilterDescendantsInstances = { char }
+            local lookOrigin = head.Position
+            local lookDir = head.CFrame.LookVector * State.LookRayLength
+            local hit = workspace:Raycast(lookOrigin, lookDir, rayParams)
+            local endPos = hit and hit.Position or (lookOrigin + lookDir)
+            local p1, vis1 = cam:WorldToViewportPoint(lookOrigin)
+            local p2, vis2 = cam:WorldToViewportPoint(endPos)
+            if p1.Z > 0 and p2.Z > 0 and (vis1 or vis2) then
+                local v1 = Vector2.new(p1.X, p1.Y)
+                local v2 = Vector2.new(p2.X, p2.Y)
+                if entry.UsingDrawing then
+                    entry.LookRay.From = v1
+                    entry.LookRay.To = v2
+                    entry.LookRay.Color = State.LookRayColor
+                    entry.LookRay.Thickness = State.LookRayThickness
+                    entry.LookRay.Visible = true
+                else
+                    setLineGui(entry.GuiLookRay, v1, v2, State.LookRayColor, State.LookRayThickness, true)
+                end
+            else
+                if entry.LookRay then entry.LookRay.Visible = false end
+                if entry.GuiLookRay then entry.GuiLookRay.Visible = false end
+            end
+        else
+            if entry.LookRay then entry.LookRay.Visible = false end
+            if entry.GuiLookRay then entry.GuiLookRay.Visible = false end
+        end
+
+        -- 6. Skeleton / Bone ESP
+        if State.SkeletonEnabled then
+            local bones = (hum.RigType == Enum.HumanoidRigType.R15) and R15_BONES or R6_BONES
+            for i = 1, #entry.Bones do
+                local boneObj = entry.Bones[i]
+                local pair = bones[i]
+                if pair then
+                    local partA = char:FindFirstChild(pair[1])
+                    local partB = char:FindFirstChild(pair[2])
+                    if partA and partB then
+                        local a2, visA = cam:WorldToViewportPoint(partA.Position)
+                        local b2, visB = cam:WorldToViewportPoint(partB.Position)
+                        if a2.Z > 0 and b2.Z > 0 and (visA or visB) then
+                            if entry.UsingDrawing then
+                                boneObj.From = Vector2.new(a2.X, a2.Y)
+                                boneObj.To = Vector2.new(b2.X, b2.Y)
+                                boneObj.Color = State.SkeletonColor
+                                boneObj.Thickness = State.SkeletonThickness
+                                boneObj.Visible = true
+                            else
+                                setLineGui(boneObj, Vector2.new(a2.X, a2.Y), Vector2.new(b2.X, b2.Y), State.SkeletonColor, State.SkeletonThickness, true)
+                            end
+                        else
+                            boneObj.Visible = false
+                        end
+                    else
+                        boneObj.Visible = false
+                    end
+                else
+                    boneObj.Visible = false
+                end
+            end
+        else
+            for _, b in ipairs(entry.Bones) do
+                if b then b.Visible = false end
+            end
+        end
+    end
+
+    trackLocal(RunService.RenderStepped:Connect(function()
+        if Ryn._Unloaded then
+            Visuals:Destroy()
+            return
+        end
+        applyWorldAndCamera()
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        local viewport = cam.ViewportSize
+        for _, entry in pairs(PlayerEntries) do
+            updatePlayerESP(entry, cam, viewport)
+        end
+    end))
+
+    if RootGui then
+        trackLocal(RootGui.Destroying:Connect(function()
+            Visuals:Destroy()
+        end))
+    end
+
+    function Visuals:Set(keyOrTable, value)
+        if type(keyOrTable) == "table" then
+            for k, v in pairs(keyOrTable) do
+                if State[k] ~= nil then
+                    State[k] = v
+                end
+            end
+        elseif type(keyOrTable) == "string" and State[keyOrTable] ~= nil then
+            State[keyOrTable] = value
+        end
+        return self
+    end
+
+    function Visuals:Get(key)
+        return State[key]
+    end
+
+    function Visuals:Destroy()
+        for _, conn in ipairs(connections) do
+            pcall(function() conn:Disconnect() end)
+        end
+        table.clear(connections)
+
+        for player in pairs(PlayerEntries) do
+            destroyEntry(player)
+        end
+        restoreLighting()
+        restoreFOV()
+
+        if EspFolder and EspFolder.Parent then
+            EspFolder:Destroy()
+        end
+    end
+
+    Ryn.Visuals = Visuals
+    return Visuals
+end

@@ -79,7 +79,7 @@ return function(Ryn)
         local visible = cfg.Visible ~= false
         local autoSync = cfg.AutoSync ~= false
         local width = tonumber(cfg.Width) or 220
-        local pos = cfg.Position or UDim2.fromOffset(16, 56)
+        local pos = cfg.Position or UDim2.fromOffset(16, 52)
 
         local outer, body = createPixelBox(RootGui, {
             Name = "KeybindList",
@@ -104,6 +104,10 @@ return function(Ryn)
             ZIndex = 81,
         }, body)
         bindTheme(header, { BackgroundColor3 = "TopBar" })
+        if Internal.createPixelGradient then
+            Internal.createPixelGradient(accentLine, 0, "Accent", "AccentAlt", 6)
+            Internal.createPixelGradient(header, 0, "TopBar", "WindowBg", 6)
+        end
 
         local iconHolder = create("Frame", {
             BackgroundTransparency = 1,

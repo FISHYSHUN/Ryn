@@ -1,21 +1,21 @@
 --[[
-    Ryn UI Library — Full Feature Showcase for Potassium
-    Demonstrates browser-style pixel-art tabs, sub-tabs, badges, bookmarks,
-    KeybindList HUD, Dialog modals, inline Toggle attachments, ProgressBar,
-    Status LED, LogBox, custom Theme registration, and Config management.
+    Ryn UI Library — Organized Full Showcase for Potassium
+    Demonstrates the modular Ryn UI + 5 Feature Modules:
+      - Home: Session status, HUD toggles (Watermark + KeybindList), Event LogBox, Quick Bookmarks
+      - Combat -> SubTabs: Aiming (Camera/Mouse/Silent/Flick/Bezier) & Weapon Raycast (Origin/Endpoint/Cone/Ricochet)
+      - Visuals -> SubTabs: Player ESP (Box/Name/Health/Tracers/LookRay/Skeleton/Chams/OOF) & World (Fullbright/Ambience/FOV)
+      - Movement: WalkSpeed, JumpPower, InfJump, Fly, Noclip, BHop, ClickTP, SpinBot, AntiVoid, Desync Ghost
+      - Utility: TriggerBot, Hitbox Expander, RapidFire, Spectate, Teleport, Anti-AFK, ServerHop/Rejoin, FPS Boost
+      - Settings: Themes + Custom Theme Register, Config Save/Load/List/Delete/AutoLoad, Dialog confirm Unload
 ]]
 
 local PreloadedRyn = ...
 
--- Load Ryn via Loader.lua (GitHub HttpGet — primary Potassium usage)
 local Ryn = PreloadedRyn or loadstring(game:HttpGet(
     "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
 ))()
 
--- Alternative: Load from local Potassium workspace
--- local Ryn = loadstring(readfile("Loader.lua"))({ PreferLocal = true })
-
--- Register a custom pixel theme before building the UI
+-- Register a custom pixel theme
 Ryn:RegisterTheme("Midnight", {
     Background = Color3.fromRGB(12, 14, 22),
     Surface = Color3.fromRGB(18, 21, 33),
@@ -23,7 +23,9 @@ Ryn:RegisterTheme("Midnight", {
     Border = Color3.fromRGB(48, 56, 84),
     BorderInner = Color3.fromRGB(32, 37, 56),
     Accent = Color3.fromRGB(114, 156, 255),
+    AccentAlt = Color3.fromRGB(168, 130, 255),
     AccentDark = Color3.fromRGB(64, 96, 184),
+    GradientEnd = Color3.fromRGB(42, 64, 132),
     Text = Color3.fromRGB(235, 240, 255),
     TextMuted = Color3.fromRGB(142, 152, 184),
     Success = Color3.fromRGB(92, 224, 148),
@@ -45,7 +47,7 @@ local Window = Ryn:CreateWindow({
     Title = "RYN",
     Subtitle = "pixel-browser ui v" .. Ryn.Version,
     Icon = "Terminal",
-    Size = UDim2.fromOffset(680, 480),
+    Size = UDim2.fromOffset(700, 500),
     ToggleKey = Enum.KeyCode.RightShift,
     UrlPrefix = "ryn://",
 })
@@ -58,195 +60,75 @@ Window:AddBookmark({
     Tooltip = "Center window on screen",
     Callback = function()
         Window:Center()
-        Ryn:Notify({ Title = "Window", Content = "Centered on screen.", Type = "Info", Duration = 2 })
     end,
 })
 
 Window:AddBookmark({
     Name = "About",
     Icon = "Star",
-    Tooltip = "Open info modal",
+    Tooltip = "Open Ryn info modal",
     Callback = function()
         Ryn:Dialog({
             Title = "Ryn UI v" .. Ryn.Version,
             Icon = "Terminal",
-            Content = "Pixel-art browser UI built for Potassium. Press Escape or click Close to dismiss.",
+            Content = "Modular pixel-art browser UI with Aiming, WeaponVisuals, Visuals, Movement, and Utility.",
             Buttons = {
-                {
-                    Text = "Notify",
-                    Style = "Primary",
-                    Callback = function()
-                        Ryn:Notify({ Title = "Ryn", Content = "Dialog action triggered!", Type = "Success", Duration = 2 })
-                    end,
-                },
-                { Text = "Close", Style = "Default" },
+                { Text = "OK", Style = "Primary" },
             },
         })
     end,
 })
 
 -- ============================================================================
--- TAB 1: HOME (Browser Tab + Badge + Status + ProgressBar)
+-- TAB 1: HOME
 -- ============================================================================
 local HomeTab = Window:AddTab({ Name = "Home", Icon = "Home" })
 HomeTab:SetBadge("NEW", "Accent")
 
-local InfoSec = HomeTab:AddSection({ Name = "Session Status", Side = "Left" })
-InfoSec:AddLabel("Runtime: Potassium Client")
-InfoSec:AddLabel("UI Style: 8x8 Procedural Pixel Art")
-
-local ConnectionStatus = InfoSec:AddStatus({
-    Name = "Module Sync",
-    Status = "Connected",
+local HomeLeft = HomeTab:AddSection({ Name = "Session Status", Side = "Left" })
+HomeLeft:AddLabel("Runtime: Potassium Client")
+local CoreStatus = HomeLeft:AddStatus({
+    Name = "Core Modules",
+    Status = "Ready",
     Type = "Success",
 })
-
-local LoadBar = InfoSec:AddProgressBar({
-    Name = "Cache Warmup",
+local WarmupBar = HomeLeft:AddProgressBar({
+    Name = "Feature Readiness",
     Value = 100,
     Max = 100,
     Suffix = "%",
 })
-
-InfoSec:AddDivider()
-InfoSec:AddButton({
-    Name = "Simulate Sync",
-    Tooltip = "Animates progress bar and updates status LED",
-    Callback = function()
-        ConnectionStatus:SetStatus("Syncing...", "Warning")
-        LoadBar:Set(45, 100, "45%")
-        task.delay(0.4, function()
-            LoadBar:Set(100, 100, "100%")
-            ConnectionStatus:SetStatus("Connected", "Success")
-            Ryn:Notify({
-                Title = "Sync Complete",
-                Content = "All modules verified.",
-                Type = "Success",
-                Duration = 3,
-            })
-        end)
-    end,
-})
-
-local HudSec = HomeTab:AddSection({ Name = "HUD & Controls", Side = "Right" })
-HudSec:AddToggle({
+HomeLeft:AddDivider()
+HomeLeft:AddToggle({
     Name = "Show Watermark",
     Flag = "ShowWatermark",
     Default = true,
-    Tooltip = "Toggles the top-left FPS/Ping HUD bar",
-    Callback = function(state)
-        Watermark:SetVisible(state)
+    Callback = function(v)
+        Watermark:SetVisible(v)
     end,
 })
-HudSec:AddToggle({
+HomeLeft:AddToggle({
     Name = "Show Keybind List",
     Flag = "ShowKeybindList",
     Default = true,
-    Tooltip = "Toggles the draggable active keybind overlay",
-    Callback = function(state)
-        KeybindList:SetVisible(state)
-    end,
-})
-HudSec:AddInput({
-    Name = "Profile Tag",
-    Flag = "ProfileTag",
-    Placeholder = "Enter tag...",
-    Default = "default",
-    Callback = function(val)
-        Ryn:Notify({ Title = "Tag Updated", Content = val, Type = "Info", Duration = 2 })
+    Callback = function(v)
+        KeybindList:SetVisible(v)
     end,
 })
 
--- ============================================================================
--- TAB 2: COMBAT (SubTabs + Inline Toggle Keybind)
--- ============================================================================
-local CombatTab = Window:AddTab({ Name = "Combat", Icon = "Combat" })
-
-local AimSub = CombatTab:AddSubTab({ Name = "Targeting", Icon = "Crosshair" })
-local AimSec = AimSub:AddSection({ Name = "Aim Assist", Side = "Left" })
-
-local AimToggle = AimSec:AddToggle({
-    Name = "Enable Assist",
-    Flag = "AimEnabled",
-    Default = false,
-    Tooltip = "Right-click the inline keybind badge to cycle Toggle / Hold / Always",
+local HomeRight = HomeTab:AddSection({ Name = "Event Log", Side = "Right" })
+local EventLog = HomeRight:AddLogBox({
+    Name = "Live Activity",
+    Height = 165,
 })
-AimToggle:AddKeybind({
-    Flag = "AimKey",
-    Default = Enum.KeyCode.E,
-    Mode = "Toggle",
-})
+EventLog:Log("Ryn v" .. Ryn.Version .. " initialized", "Success")
 
-AimSec:AddSlider({
-    Name = "FOV Radius",
-    Flag = "AimFOV",
-    Min = 10,
-    Max = 360,
-    Increment = 5,
-    Suffix = "px",
-    Default = 90,
-    Tooltip = "Use +/- buttons or click the value to type an exact number",
-})
+Ryn.Utility:SetLogCallback(function(msg, level)
+    EventLog:Log(msg, level or "Info")
+end)
+Ryn.Utility:Set("EventLoggerEnabled", true)
 
-local PartSec = AimSub:AddSection({ Name = "Hitbox", Side = "Right" })
-PartSec:AddDropdown({
-    Name = "Target Part",
-    Flag = "AimPart",
-    Values = { "Head", "HumanoidRootPart", "Torso" },
-    Default = "Head",
-})
-
-local FilterSub = CombatTab:AddSubTab({ Name = "Filters", Icon = "Shield" })
-local FilterSec = FilterSub:AddSection({ Name = "Checks", Side = "Left" })
-FilterSec:AddDropdown({
-    Name = "Ignore Checks",
-    Flag = "AimChecks",
-    Multi = true,
-    Values = { "Team Check", "Wall Check", "ForceField", "Dead" },
-    Default = { "Team Check", "Dead" },
-})
-
--- ============================================================================
--- TAB 3: VISUALS (Inline Toggle ColorPicker + LogBox)
--- ============================================================================
-local VisualsTab = Window:AddTab({ Name = "Visuals", Icon = "Visuals" })
-
-local EspSec = VisualsTab:AddSection({ Name = "ESP Overlay", Side = "Left" })
-local BoxEspToggle = EspSec:AddToggle({
-    Name = "Box ESP",
-    Flag = "EspBox",
-    Default = false,
-})
-BoxEspToggle:AddColorPicker({
-    Flag = "EspColor",
-    Default = Color3.fromRGB(88, 214, 255),
-})
-EspSec:AddToggle({ Name = "Name Tags", Flag = "EspName", Default = false })
-
-local WorldSec = VisualsTab:AddSection({ Name = "World & Logs", Side = "Right" })
-WorldSec:AddSlider({
-    Name = "Field of View",
-    Flag = "CameraFOV",
-    Min = 60,
-    Max = 120,
-    Increment = 1,
-    Default = 70,
-    Callback = function(val)
-        local cam = workspace.CurrentCamera
-        if cam then
-            cam.FieldOfView = val
-        end
-    end,
-})
-
-local EventLog = WorldSec:AddLogBox({
-    Name = "Activity Log",
-    Height = 110,
-})
-EventLog:Log("Ryn initialized successfully", "Success")
-EventLog:Log("Loaded custom theme: Midnight", "Info")
-
-WorldSec:AddButton({
+HomeRight:AddButton({
     Name = "Clear Log",
     Callback = function()
         EventLog:Clear()
@@ -255,7 +137,550 @@ WorldSec:AddButton({
 })
 
 -- ============================================================================
--- TAB 4: SETTINGS & CONFIGS
+-- TAB 2: COMBAT (SubTabs: Aiming & Weapon Raycast)
+-- ============================================================================
+local CombatTab = Window:AddTab({ Name = "Combat", Icon = "Combat" })
+
+local AimSub = CombatTab:AddSubTab({ Name = "Aiming", Icon = "Crosshair" })
+local AimMain = AimSub:AddSection({ Name = "Aimbot", Side = "Left" })
+
+local AimToggle = AimMain:AddToggle({
+    Name = "Enable Aiming",
+    Flag = "AimEnabled",
+    Default = false,
+    Tooltip = "Right-click keybind badge to cycle Toggle / Hold / Always",
+    Callback = function(v)
+        Ryn.Aiming.Config.Enabled = v
+        if v then
+            Ryn.Aiming:Start()
+        else
+            Ryn.Aiming:Stop()
+        end
+    end,
+})
+AimToggle:AddKeybind({
+    Flag = "AimKey",
+    Default = Enum.KeyCode.E,
+    Mode = "Hold",
+    Callback = function(active)
+        Ryn.Aiming.Config.Enabled = active
+    end,
+})
+
+AimMain:AddDropdown({
+    Name = "Aiming Style",
+    Flag = "AimStyle",
+    Values = { "Camera", "Mouse", "Silent", "Flick", "Bezier" },
+    Default = "Camera",
+    Callback = function(v)
+        Ryn.Aiming.Config.Style = v
+    end,
+})
+AimMain:AddDropdown({
+    Name = "Target Part",
+    Flag = "AimPart",
+    Values = { "Head", "UpperTorso", "HumanoidRootPart", "Nearest" },
+    Default = "Head",
+    Callback = function(v)
+        Ryn.Aiming.Config.TargetPart = v
+    end,
+})
+AimMain:AddDropdown({
+    Name = "Priority",
+    Flag = "AimPriority",
+    Values = { "Crosshair", "Distance", "Health" },
+    Default = "Crosshair",
+    Callback = function(v)
+        Ryn.Aiming.Config.Priority = v
+    end,
+})
+
+local AimTuning = AimSub:AddSection({ Name = "FOV, Prediction & Filters", Side = "Right" })
+AimTuning:AddToggle({
+    Name = "Show FOV Circle",
+    Flag = "AimShowFOV",
+    Default = true,
+    Callback = function(v)
+        Ryn.Aiming.Config.ShowFOV = v
+    end,
+}):AddColorPicker({
+    Flag = "AimFOVColor",
+    Default = Color3.fromRGB(130, 175, 255),
+    Callback = function(c)
+        Ryn.Aiming.Config.FOVColor = c
+    end,
+})
+AimTuning:AddSlider({
+    Name = "FOV Radius",
+    Flag = "AimFOV",
+    Min = 20,
+    Max = 450,
+    Increment = 5,
+    Suffix = "px",
+    Default = 140,
+    Callback = function(v)
+        Ryn.Aiming.Config.FOV = v
+    end,
+})
+AimTuning:AddSlider({
+    Name = "Smoothness",
+    Flag = "AimSmooth",
+    Min = 0.05,
+    Max = 1,
+    Increment = 0.05,
+    Default = 0.25,
+    Callback = function(v)
+        Ryn.Aiming.Config.Smoothness = v
+    end,
+})
+AimTuning:AddSlider({
+    Name = "Prediction",
+    Flag = "AimPrediction",
+    Min = 0,
+    Max = 0.5,
+    Increment = 0.01,
+    Suffix = "s",
+    Default = 0.13,
+    Callback = function(v)
+        Ryn.Aiming.Config.Prediction = v
+    end,
+})
+AimTuning:AddToggle({
+    Name = "Team Check",
+    Flag = "AimTeamCheck",
+    Default = true,
+    Callback = function(v)
+        Ryn.Aiming.Config.TeamCheck = v
+    end,
+})
+AimTuning:AddToggle({
+    Name = "Wall Check",
+    Flag = "AimWallCheck",
+    Default = true,
+    Callback = function(v)
+        Ryn.Aiming.Config.WallCheck = v
+    end,
+})
+AimTuning:AddToggle({
+    Name = "Sticky Target",
+    Flag = "AimSticky",
+    Default = false,
+    Callback = function(v)
+        Ryn.Aiming.Config.StickyTarget = v
+    end,
+})
+
+local RaySub = CombatTab:AddSubTab({ Name = "Weapon Raycast", Icon = "Bolt" })
+local RayMain = RaySub:AddSection({ Name = "Trajectory Raycast", Side = "Left" })
+local RayStatus = RayMain:AddStatus({
+    Name = "Raycast Visualizer",
+    Status = "Idle",
+    Type = "Info",
+})
+RayMain:AddToggle({
+    Name = "Enable Weapon Visuals",
+    Flag = "WepVisEnabled",
+    Default = false,
+    Callback = function(v)
+        Ryn.WeaponVisuals.Config.Enabled = v
+        if v then
+            Ryn.WeaponVisuals:Start()
+            RayStatus:SetStatus("Active", "Success")
+        else
+            Ryn.WeaponVisuals:Stop()
+            RayStatus:SetStatus("Idle", "Info")
+        end
+    end,
+})
+RayMain:AddDropdown({
+    Name = "Direction Mode",
+    Flag = "WepDirMode",
+    Values = { "Camera", "Muzzle" },
+    Default = "Camera",
+    Callback = function(v)
+        Ryn.WeaponVisuals.Config.DirectionMode = v
+    end,
+})
+RayMain:AddSlider({
+    Name = "Max Ray Distance",
+    Flag = "WepMaxDist",
+    Min = 50,
+    Max = 1500,
+    Increment = 25,
+    Suffix = "st",
+    Default = 500,
+    Callback = function(v)
+        Ryn.WeaponVisuals.Config.MaxDistance = v
+    end,
+})
+
+local RayOverlays = RaySub:AddSection({ Name = "Markers, Cone & Ricochet", Side = "Right" })
+RayOverlays:AddToggle({
+    Name = "Origin & Endpoint Markers",
+    Flag = "WepMarkers",
+    Default = true,
+    Callback = function(v)
+        Ryn.WeaponVisuals.Config.ShowOrigin = v
+        Ryn.WeaponVisuals.Config.ShowEndpoint = v
+        Ryn.WeaponVisuals.Config.ShowNormal = v
+        Ryn.WeaponVisuals.Config.ShowDistance = v
+    end,
+})
+RayOverlays:AddToggle({
+    Name = "Spread Cone Ring",
+    Flag = "WepSpreadCone",
+    Default = false,
+    Callback = function(v)
+        Ryn.WeaponVisuals.Config.ShowSpreadCone = v
+    end,
+})
+RayOverlays:AddSlider({
+    Name = "Spread Angle",
+    Flag = "WepSpreadAngle",
+    Min = 1,
+    Max = 20,
+    Increment = 0.5,
+    Suffix = "deg",
+    Default = 3,
+    Callback = function(v)
+        Ryn.WeaponVisuals.Config.SpreadAngle = v
+    end,
+})
+RayOverlays:AddToggle({
+    Name = "Ricochet Reflection",
+    Flag = "WepRicochet",
+    Default = false,
+    Callback = function(v)
+        Ryn.WeaponVisuals.Config.ShowRicochet = v
+    end,
+})
+
+-- ============================================================================
+-- TAB 3: VISUALS (SubTabs: Player ESP & World)
+-- ============================================================================
+local VisualsTab = Window:AddTab({ Name = "Visuals", Icon = "Visuals" })
+
+local EspSub = VisualsTab:AddSubTab({ Name = "Player ESP", Icon = "Visuals" })
+local EspLeft = EspSub:AddSection({ Name = "2D / 3D Overlays", Side = "Left" })
+EspLeft:AddToggle({
+    Name = "2D Box ESP",
+    Flag = "EspBox",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("BoxEnabled", v) end,
+}):AddColorPicker({
+    Flag = "EspBoxColor",
+    Default = Color3.fromRGB(116, 179, 255),
+    Callback = function(c) Ryn.Visuals:Set("BoxColor", c) end,
+})
+EspLeft:AddToggle({
+    Name = "Name Tags",
+    Flag = "EspName",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("NameEnabled", v) end,
+})
+EspLeft:AddToggle({
+    Name = "Distance Tags",
+    Flag = "EspDistance",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("DistanceEnabled", v) end,
+})
+EspLeft:AddToggle({
+    Name = "Health Bars",
+    Flag = "EspHealth",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("HealthBarEnabled", v) end,
+})
+EspLeft:AddToggle({
+    Name = "Team Check",
+    Flag = "EspTeamCheck",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("TeamCheck", v) end,
+})
+
+local EspRight = EspSub:AddSection({ Name = "Lines, Chams & Arrows", Side = "Right" })
+EspRight:AddToggle({
+    Name = "Tracers",
+    Flag = "EspTracers",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("TracerEnabled", v) end,
+})
+EspRight:AddDropdown({
+    Name = "Tracer Origin",
+    Flag = "EspTracerOrigin",
+    Values = { "Bottom", "Center", "Mouse" },
+    Default = "Bottom",
+    Callback = function(v) Ryn.Visuals:Set("TracerOrigin", v) end,
+})
+EspRight:AddToggle({
+    Name = "Look-Direction Ray",
+    Flag = "EspLookRay",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("LookRayEnabled", v) end,
+})
+EspRight:AddToggle({
+    Name = "Skeleton / Bone ESP",
+    Flag = "EspSkeleton",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("SkeletonEnabled", v) end,
+})
+EspRight:AddToggle({
+    Name = "Chams (Highlight)",
+    Flag = "EspChams",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("ChamsEnabled", v) end,
+}):AddColorPicker({
+    Flag = "EspChamsColor",
+    Default = Color3.fromRGB(116, 179, 255),
+    Callback = function(c) Ryn.Visuals:Set("ChamsFillColor", c) end,
+})
+EspRight:AddToggle({
+    Name = "Out-of-FOV Arrows",
+    Flag = "EspOOF",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("OOFArrowsEnabled", v) end,
+})
+
+local WorldSub = VisualsTab:AddSubTab({ Name = "World", Icon = "Palette" })
+local WorldLeft = WorldSub:AddSection({ Name = "Lighting & Ambience", Side = "Left" })
+WorldLeft:AddToggle({
+    Name = "Fullbright",
+    Flag = "WorldFullbright",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("FullbrightEnabled", v) end,
+})
+WorldLeft:AddToggle({
+    Name = "World Ambience",
+    Flag = "WorldAmbience",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("AmbienceEnabled", v) end,
+})
+WorldLeft:AddToggle({
+    Name = "No Fog",
+    Flag = "WorldNoFog",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("NoFog", v) end,
+})
+WorldLeft:AddSlider({
+    Name = "Clock Time",
+    Flag = "WorldClock",
+    Min = 0,
+    Max = 24,
+    Increment = 0.5,
+    Suffix = "h",
+    Default = 14,
+    Callback = function(v) Ryn.Visuals:Set("ClockTime", v) end,
+})
+
+local WorldRight = WorldSub:AddSection({ Name = "Camera", Side = "Right" })
+WorldRight:AddToggle({
+    Name = "Override Camera FOV",
+    Flag = "WorldFOVEnabled",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("FOVEnabled", v) end,
+})
+WorldRight:AddSlider({
+    Name = "Camera FOV",
+    Flag = "CameraFOV",
+    Min = 50,
+    Max = 120,
+    Increment = 1,
+    Default = 70,
+    Callback = function(v) Ryn.Visuals:Set("CameraFOV", v) end,
+})
+
+-- ============================================================================
+-- TAB 4: MOVEMENT
+-- ============================================================================
+local MovementTab = Window:AddTab({ Name = "Movement", Icon = "Player" })
+
+local MoveLeft = MovementTab:AddSection({ Name = "Locomotion", Side = "Left" })
+MoveLeft:AddToggle({
+    Name = "WalkSpeed Override",
+    Flag = "MoveWalkEnabled",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("WalkSpeedEnabled", v) end,
+})
+MoveLeft:AddSlider({
+    Name = "WalkSpeed",
+    Flag = "MoveWalkSpeed",
+    Min = 16,
+    Max = 150,
+    Increment = 1,
+    Default = 32,
+    Callback = function(v) Ryn.Movement:Set("WalkSpeed", v) end,
+})
+MoveLeft:AddToggle({
+    Name = "JumpPower Override",
+    Flag = "MoveJumpEnabled",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("JumpPowerEnabled", v) end,
+})
+MoveLeft:AddSlider({
+    Name = "JumpPower",
+    Flag = "MoveJumpPower",
+    Min = 50,
+    Max = 250,
+    Increment = 5,
+    Default = 75,
+    Callback = function(v) Ryn.Movement:Set("JumpPower", v) end,
+})
+MoveLeft:AddToggle({
+    Name = "Infinite Jump",
+    Flag = "MoveInfJump",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("InfiniteJumpEnabled", v) end,
+})
+MoveLeft:AddToggle({
+    Name = "BunnyHop",
+    Flag = "MoveBHop",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("BunnyHopEnabled", v) end,
+})
+
+local MoveRight = MovementTab:AddSection({ Name = "Physics & Exploits", Side = "Right" })
+MoveRight:AddToggle({
+    Name = "Camera Fly",
+    Flag = "MoveFly",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("FlyEnabled", v) end,
+}):AddKeybind({
+    Flag = "MoveFlyKey",
+    Default = Enum.KeyCode.F,
+    Mode = "Toggle",
+    Callback = function(v) Ryn.Movement:Set("FlyEnabled", v) end,
+})
+MoveRight:AddSlider({
+    Name = "Fly Speed",
+    Flag = "MoveFlySpeed",
+    Min = 10,
+    Max = 250,
+    Increment = 5,
+    Default = 60,
+    Callback = function(v) Ryn.Movement:Set("FlySpeed", v) end,
+})
+MoveRight:AddToggle({
+    Name = "Noclip",
+    Flag = "MoveNoclip",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("NoclipEnabled", v) end,
+})
+MoveRight:AddToggle({
+    Name = "Click-to-Teleport (Ctrl+Click)",
+    Flag = "MoveClickTP",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("ClickTPEnabled", v) end,
+})
+MoveRight:AddToggle({
+    Name = "SpinBot / Anti-Aim",
+    Flag = "MoveSpinBot",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("SpinBotEnabled", v) end,
+})
+MoveRight:AddToggle({
+    Name = "Anti-Void Recovery",
+    Flag = "MoveAntiVoid",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("AntiVoidEnabled", v) end,
+})
+MoveRight:AddToggle({
+    Name = "Desync Ghost Marker",
+    Flag = "MoveGhost",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("GhostMarkerEnabled", v) end,
+})
+
+-- ============================================================================
+-- TAB 5: UTILITY
+-- ============================================================================
+local UtilityTab = Window:AddTab({ Name = "Utility", Icon = "Bolt" })
+
+local UtilLeft = UtilityTab:AddSection({ Name = "Combat & Target Helpers", Side = "Left" })
+UtilLeft:AddToggle({
+    Name = "TriggerBot",
+    Flag = "UtilTriggerBot",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("TriggerBotEnabled", v) end,
+})
+UtilLeft:AddToggle({
+    Name = "Hitbox Expander",
+    Flag = "UtilHitbox",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("HitboxEnabled", v) end,
+})
+UtilLeft:AddSlider({
+    Name = "Hitbox Size",
+    Flag = "UtilHitboxSize",
+    Min = 2,
+    Max = 25,
+    Increment = 1,
+    Default = 8,
+    Callback = function(v) Ryn.Utility:Set("HitboxSize", v) end,
+})
+UtilLeft:AddToggle({
+    Name = "Rapid-Fire Helper",
+    Flag = "UtilRapidFire",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("RapidFireEnabled", v) end,
+})
+UtilLeft:AddInput({
+    Name = "Target Player Name",
+    Flag = "UtilTargetName",
+    Placeholder = "username...",
+    Default = "",
+})
+UtilLeft:AddButton({
+    Name = "Spectate Target",
+    Callback = function()
+        local name = Ryn.Flags.UtilTargetName
+        if name and name ~= "" then
+            Ryn.Utility:Spectate(name)
+        end
+    end,
+})
+UtilLeft:AddButton({
+    Name = "Stop Spectate",
+    Callback = function()
+        Ryn.Utility:StopSpectate()
+    end,
+})
+UtilLeft:AddButton({
+    Name = "Teleport to Target",
+    Callback = function()
+        local name = Ryn.Flags.UtilTargetName
+        if name and name ~= "" then
+            Ryn.Utility:TeleportTo(name)
+        end
+    end,
+})
+
+local UtilRight = UtilityTab:AddSection({ Name = "Client & Server", Side = "Right" })
+UtilRight:AddToggle({
+    Name = "Anti-AFK",
+    Flag = "UtilAntiAFK",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("AntiAFKEnabled", v) end,
+})
+UtilRight:AddToggle({
+    Name = "FPS Booster",
+    Flag = "UtilFPSBoost",
+    Default = false,
+    Callback = function(v) Ryn.Utility:SetFPSBoost(v) end,
+})
+UtilRight:AddButton({
+    Name = "Rejoin Server",
+    Callback = function()
+        Ryn.Utility:Rejoin()
+    end,
+})
+UtilRight:AddButton({
+    Name = "Server Hop (Low Pop)",
+    Callback = function()
+        Ryn.Utility:ServerHop(true)
+    end,
+})
+
+-- ============================================================================
+-- TAB 6: SETTINGS & CONFIGS
 -- ============================================================================
 local SettingsTab = Window:AddTab({ Name = "Settings", Icon = "Settings" })
 
@@ -275,7 +700,7 @@ ThemeSec:AddButton({
         Ryn:Dialog({
             Title = "Unload Ryn?",
             Icon = "Trash",
-            Content = "This will destroy all Ryn windows, HUDs, and active listeners.",
+            Content = "This will stop all active modules and destroy the Ryn interface.",
             Buttons = {
                 {
                     Text = "Unload",
@@ -313,7 +738,6 @@ ConfigSec:AddButton({
         local name = Ryn.Flags.ConfigName or "default"
         Ryn:SaveConfig("RynConfigs", name)
         ConfigListDropdown:Refresh(Ryn:ListConfigs("RynConfigs"))
-        EventLog:Log("Saved config: " .. name, "Success")
     end,
 })
 ConfigSec:AddButton({
@@ -321,7 +745,6 @@ ConfigSec:AddButton({
     Callback = function()
         local name = Ryn.Flags.SelectedConfig or Ryn.Flags.ConfigName or "default"
         Ryn:LoadConfig("RynConfigs", name)
-        EventLog:Log("Loaded config: " .. name, "Info")
     end,
 })
 ConfigSec:AddButton({
@@ -330,10 +753,19 @@ ConfigSec:AddButton({
         local name = Ryn.Flags.SelectedConfig or Ryn.Flags.ConfigName or "default"
         if Ryn:DeleteConfig("RynConfigs", name) then
             ConfigListDropdown:Refresh(Ryn:ListConfigs("RynConfigs"))
-            EventLog:Log("Deleted config: " .. name, "Warning")
         end
     end,
 })
+ConfigSec:AddButton({
+    Name = "Set AutoLoad",
+    Callback = function()
+        local name = Ryn.Flags.SelectedConfig or Ryn.Flags.ConfigName or "default"
+        Ryn:SetAutoLoad("RynConfigs", name)
+    end,
+})
+
+CoreStatus:SetStatus("Ready", "Success")
+WarmupBar:Set(100, 100, "100%")
 
 Ryn:Notify({
     Title = "Ryn Loaded",

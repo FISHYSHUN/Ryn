@@ -37,6 +37,11 @@ local MODULE_ORDER = {
     "src/UI/KeybindList.lua",
     "src/UI/Dialog.lua",
     "src/UI/Window.lua",
+    "src/Features/Aiming.lua",
+    "src/Features/WeaponVisuals.lua",
+    "src/Features/Visuals.lua",
+    "src/Features/Movement.lua",
+    "src/Features/Utility.lua",
 }
 
 local function defaultLocalLoader(path)

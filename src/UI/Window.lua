@@ -24,6 +24,55 @@ return function(Ryn)
     local closeActivePopup = Internal.closeActivePopup
     local setActivePopup = Internal.setActivePopup
 
+    local function applyPixelGradient(parent, rotation, startKey, endKey, steps)
+        if Internal.createPixelGradient then
+            return Internal.createPixelGradient(parent, rotation, startKey, endKey, steps)
+        end
+        return nil
+    end
+
+    local function clampPopupPosition(x, y, w, h)
+        local view = OverlayLayer.AbsoluteSize
+        local vw = (view and view.X > 0) and view.X or 1920
+        local vh = (view and view.Y > 0) and view.Y or 1080
+        local cx = math.clamp(x, 6, math.max(6, vw - w - 6))
+        local cy = math.clamp(y, 6, math.max(6, vh - h - 6))
+        return cx, cy
+    end
+
+    local function makeClampedDraggable(dragHandle, targetFrame)
+        local dragging = false
+        local dragStart, startAbsPos
+
+        track(dragHandle.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging = true
+                dragStart = input.Position
+                startAbsPos = targetFrame.AbsolutePosition
+            end
+        end))
+
+        track(UserInputService.InputChanged:Connect(function(input)
+            if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+                local delta = input.Position - dragStart
+                local view = OverlayLayer.AbsoluteSize
+                local vw = (view and view.X > 0) and view.X or 1920
+                local vh = (view and view.Y > 0) and view.Y or 1080
+                local fw = targetFrame.AbsoluteSize.X
+                local fh = targetFrame.AbsoluteSize.Y
+                local nx = math.clamp(startAbsPos.X + delta.X, 0, math.max(0, vw - fw))
+                local ny = math.clamp(startAbsPos.Y + delta.Y, 0, math.max(0, vh - fh))
+                targetFrame.Position = UDim2.fromOffset(nx, ny)
+            end
+        end))
+
+        track(UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging = false
+            end
+        end))
+    end
+
     -- Safe tooltip attachment (nil-checked against Internal.showTooltip / hideTooltip)
     local function attachTooltip(obj, tooltipText)
         if not obj or not tooltipText or tooltipText == "" then return end
@@ -83,10 +132,12 @@ return function(Ryn)
     -- Shared HSV ColorPicker popup with [Copy], [Paste], and [Rainbow]
     local function openColorPopup(anchorOuter, ColorObj)
         local absPos = anchorOuter.AbsolutePosition
+        local popW, popH = 188, 196
+        local px, py = clampPopupPosition(absPos.X - 150, absPos.Y + 22, popW, popH)
         local popOuter, popBody = createPixelBox(OverlayLayer, {
             Name = "ColorPopup",
-            Position = UDim2.fromOffset(math.max(10, absPos.X - 150), absPos.Y + 22),
-            Size = UDim2.fromOffset(188, 196),
+            Position = UDim2.fromOffset(px, py),
+            Size = UDim2.fromOffset(popW, popH),
             ZIndex = 110,
         }, "OuterBorder", "AccentDark", "WindowBg")
 
@@ -390,6 +441,7 @@ return function(Ryn)
             ZIndex = 13,
         }, secBody)
         bindTheme(secHead, { BackgroundColor3 = "SectionHead" })
+        applyPixelGradient(secHead, 0, "SectionHead", "SectionBg", 6)
 
         local headPip = create("Frame", {
             BorderSizePixel = 0,
@@ -841,6 +893,7 @@ return function(Ryn)
                 ZIndex = 16,
             }, barBody)
             bindTheme(fill, { BackgroundColor3 = "Accent" })
+            applyPixelGradient(fill, 0, "Accent", "AccentAlt", 6)
 
             -- [+] nudge button
             local _, plusBody = createPixelBox(wrap, {
@@ -1055,10 +1108,11 @@ return function(Ryn)
                 local absPos = boxOuter.AbsolutePosition
                 local absSize = boxOuter.AbsoluteSize
                 local listHeight = math.min(180, #DropdownObj.Values * 24 + 8)
+                local px, py = clampPopupPosition(absPos.X, absPos.Y + absSize.Y + 2, absSize.X, listHeight)
 
                 local popOuter, popBody = createPixelBox(OverlayLayer, {
                     Name = "DropdownPopup",
-                    Position = UDim2.fromOffset(absPos.X, absPos.Y + absSize.Y + 2),
+                    Position = UDim2.fromOffset(px, py),
                     Size = UDim2.fromOffset(absSize.X, listHeight),
                     ZIndex = 110,
                 }, "OuterBorder", "AccentDark", "WindowBg")
@@ -1423,6 +1477,7 @@ return function(Ryn)
                 ZIndex = 16,
             }, barBody)
             bindTheme(fill, { BackgroundColor3 = colorKey })
+            applyPixelGradient(fill, 0, colorKey, "AccentAlt", 6)
 
             local ProgressObj = {
                 Value = defaultVal,
@@ -1755,6 +1810,7 @@ return function(Ryn)
             ZIndex = 12,
         }, winBody)
         bindTheme(topAccent, { BackgroundColor3 = "Accent" })
+        applyPixelGradient(topAccent, 0, "Accent", "AccentAlt", 8)
 
         -- Title Bar (32px)
         local titleBar = create("Frame", {
@@ -1765,7 +1821,8 @@ return function(Ryn)
             ZIndex = 11,
         }, winBody)
         bindTheme(titleBar, { BackgroundColor3 = "TopBar" })
-        makeDraggable(titleBar, winOuter)
+        applyPixelGradient(titleBar, 0, "TopBar", "WindowBg", 6)
+        makeClampedDraggable(titleBar, winOuter)
 
         -- Pixel Logo Icon + Title
         local logoWrap = create("Frame", {
@@ -2096,6 +2153,10 @@ return function(Ryn)
                 ZIndex = 12,
             }, tabStrip)
             bindTheme(tabBtn, { BackgroundColor3 = "TabInactive" })
+            local tabGrad = applyPixelGradient(tabBtn, 90, "TabActive", "WindowBg", 6)
+            if tabGrad then
+                tabGrad.Enabled = false
+            end
 
             local tabTopAccent = create("Frame", {
                 BorderSizePixel = 0,
@@ -2208,6 +2269,9 @@ return function(Ryn)
             local function setActive(active)
                 tabWrap.Visible = active
                 tabTopAccent.Visible = active
+                if tabGrad then
+                    tabGrad.Enabled = active
+                end
                 bindTheme(tabBtn, { BackgroundColor3 = active and "TabActive" or "TabInactive" })
                 bindTheme(tabLbl, { TextColor3 = active and "Text" or "TextMuted" })
                 if active then

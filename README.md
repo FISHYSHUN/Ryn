@@ -94,16 +94,22 @@ Ryn/
     ├── init.lua                # Modular entrypoint (assembles Ryn in dependency order)
     ├── Core/
     │   ├── Services.lua        # cloneref service wrappers, gethui/protectgui, instance cleanup
-    │   ├── Utils.lua           # Signal tracking, UI helpers, pixel borders, dragging
-    │   ├── Theme.lua           # Built-in themes (RynDark, GameBoy, Cyberpunk, Crimson) & live listeners
-    │   ├── PixelArt.lua        # Procedural 8x8 bitmap icon renderer
-    │   └── Config.lua          # JSON config persistence (SaveConfig / LoadConfig)
-    └── UI/
-        ├── Notifications.lua   # Bottom-right pixel toast notifications (max 5 stacked + flash)
-        ├── Watermark.lua       # Live FPS/Ping pixel HUD bar
-        ├── KeybindList.lua     # Draggable active keybind HUD overlay
-        ├── Dialog.lua          # Modal dialog overlay with backdrop dim & Escape dismiss
-        └── Window.lua          # Browser-tabbed window, sub-tabs, controls, and overlay popups
+    │   ├── Utils.lua           # Signal tracking, UI helpers, pixel borders, tooltips, dragging
+    │   ├── Theme.lua           # Built-in themes, custom registration, & two-tone gradient palettes
+    │   ├── PixelArt.lua        # Procedural 8x8 bitmap icon renderer & quantized pixel gradients
+    │   └── Config.lua          # JSON config persistence (Save/Load/List/Delete/AutoLoad)
+    ├── UI/
+    │   ├── Notifications.lua   # Bottom-right pixel toast notifications (max 5 stacked + flash)
+    │   ├── Watermark.lua       # Live FPS/Ping pixel HUD bar
+    │   ├── KeybindList.lua     # Draggable active keybind HUD overlay
+    │   ├── Dialog.lua          # Modal dialog overlay with backdrop dim & Escape dismiss
+    │   └── Window.lua          # Browser-tabbed window, sub-tabs, controls, and overlay popups
+    └── Features/
+        ├── Aiming.lua          # Ryn.Aiming (Camera, Mouse, Silent, Flick, Bezier + FOV/prediction)
+        ├── WeaponVisuals.lua   # Ryn.WeaponVisuals (Tool muzzle/camera raycast, cone, ricochet)
+        ├── Visuals.lua         # Ryn.Visuals (Box/Name/Health/Tracers/Skeleton/Chams/OOF/World)
+        ├── Movement.lua        # Ryn.Movement (WalkSpeed/Jump/Fly/Noclip/BHop/ClickTP/Spin/AntiVoid)
+        └── Utility.lua         # Ryn.Utility (TriggerBot/Hitbox/RapidFire/Spectate/TP/AFK/Hop/FPS)
 ```
 
 ## Potassium Setup
@@ -154,4 +160,9 @@ Ryn/
 | `Ryn:DeleteConfig(folder, name)` | Deletes a saved config file from `folder`. |
 | `Ryn:SetAutoLoad(folder, name)` | Sets the auto-load config name for `folder`. |
 | `Ryn:LoadAutoLoad(folder)` | Loads the configured auto-load config if present. |
+| `Ryn.Aiming` | Aimbot module (`Camera`, `Mouse`, `Silent`, `Flick`, `Bezier`, FOV circle, prediction, `Start`/`Stop`/`GetState`). |
+| `Ryn.WeaponVisuals` | Weapon raycast trajectory visualizer (`Origin`, `Endpoint`, `Normal`, `SpreadCone`, `Ricochet`, `Start`/`Stop`). |
+| `Ryn.Visuals` | 10 ESP & world features (`BoxEnabled`, `NameEnabled`, `HealthBarEnabled`, `TracerEnabled`, `SkeletonEnabled`, `ChamsEnabled`, `OOFArrowsEnabled`, `FullbrightEnabled`, etc.). |
+| `Ryn.Movement` | 10 movement features (`WalkSpeedEnabled`, `JumpPowerEnabled`, `InfiniteJumpEnabled`, `FlyEnabled`, `NoclipEnabled`, `BunnyHopEnabled`, `ClickTPEnabled`, `SpinBotEnabled`, `AntiVoidEnabled`, `GhostMarkerEnabled`). |
+| `Ryn.Utility` | 10 utility features (`TriggerBotEnabled`, `HitboxEnabled`, `RapidFireEnabled`, `Spectate`, `TeleportTo`, `AntiAFKEnabled`, `ServerHop`, `Rejoin`, `SetFPSBoost`, `SetLogCallback`). |
 | `Ryn:Unload()` | Disconnects all tracked listeners and destroys the GUI. |
