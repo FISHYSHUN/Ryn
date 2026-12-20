@@ -5,14 +5,14 @@
 
     Usage (GitHub):
         local Ryn = loadstring(game:HttpGet(
-            "https://raw.githubusercontent.com/YOUR_GITHUB_USER/Ryn/main/Loader.lua"
+            "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
         ))()
 
     Usage (GitHub with runtime overrides):
         local Ryn = loadstring(game:HttpGet(
-            "https://raw.githubusercontent.com/YOUR_GITHUB_USER/Ryn/main/Loader.lua"
+            "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
         ))({
-            RepoOwner = "YOUR_GITHUB_USER",
+            RepoOwner = "FISHYSHUN",
             RepoName = "Ryn",
             Branch = "main",
             PreferLocal = false,
@@ -25,7 +25,7 @@
 local Overrides = ...
 
 local Config = {
-    RepoOwner = "YOUR_GITHUB_USER",
+    RepoOwner = "FISHYSHUN",
     RepoName = "Ryn",
     Branch = "main",
     PreferLocal = true, -- Checks local workspace via isfile/readfile before fetching from GitHub

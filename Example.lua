@@ -5,7 +5,7 @@
 
 -- Load Ryn via Loader.lua (GitHub HttpGet — primary Potassium usage)
 local Ryn = loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/YOUR_GITHUB_USER/Ryn/main/Loader.lua"
+    "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
 ))()
 
 -- Alternative: Load from local Potassium workspace
