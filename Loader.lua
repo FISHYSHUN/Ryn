@@ -154,24 +154,15 @@ local function loadModule(path)
     return factory
 end
 
-local Ryn = {
-    Version = "1.0.0",
-    Flags = {},
-    Options = {},
-    Themes = {},
-    ActiveTheme = "RynDark",
-    Windows = {},
-    Icons = {},
-    _Connections = {},
-    _ThemeListeners = {},
-    _Services = {},
-    _Internal = {},
-    _Unloaded = false,
-}
+local initSource = fetchSource("src/init.lua")
+local initChunk, initErr = loadstring(initSource, "@src/init.lua")
+if not initChunk then
+    error("[Ryn Loader] Compile error in 'src/init.lua': " .. tostring(initErr))
+end
 
-for _, modulePath in ipairs(MODULE_ORDER) do
-    local factory = loadModule(modulePath)
-    factory(Ryn)
+local ok, Ryn = pcall(initChunk, loadModule)
+if not ok then
+    error("[Ryn Loader] Runtime error in 'src/init.lua': " .. tostring(Ryn))
 end
 
 return Ryn

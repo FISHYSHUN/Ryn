@@ -57,21 +57,22 @@ local Ryn = loadstring(game:HttpGet(
 -- Uses Loader.lua (checks local workspace files first, falls back to GitHub)
 local Ryn = loadstring(readfile("Loader.lua"))()
 
--- Or load directly via init.lua when all src/ files are in your workspace
-local Ryn = loadstring(readfile("init.lua"))()
+-- Or load directly via src/init.lua when all src/ files are in your workspace
+local Ryn = loadstring(readfile("src/init.lua"))()
 ```
 
-See [Example.lua](Example.lua) for a full demonstration of every control, watermark, notification, theme switcher, and config manager.
+See [examples/Example.lua](examples/Example.lua) for a full demonstration of every control, watermark, notification, theme switcher, and config manager.
 
 ## Modular Project Layout
 
 ```text
 Ryn/
 ├── Loader.lua                  # Primary Potassium GitHub/local loader with caching & pcall
-├── init.lua                    # Local modular entrypoint (assembles Ryn in dependency order)
-├── Example.lua                 # Full feature showcase script
-├── Ryn.lua                     # Legacy single-file monolith (preserved for reference)
+├── README.md                   # Documentation and Potassium setup guide
+├── examples/
+│   └── Example.lua             # Full feature showcase script
 └── src/
+    ├── init.lua                # Modular entrypoint (assembles Ryn in dependency order)
     ├── Core/
     │   ├── Services.lua        # cloneref service wrappers, gethui/protectgui, instance cleanup
     │   ├── Utils.lua           # Signal tracking, UI helpers, pixel borders, dragging
@@ -90,7 +91,7 @@ Ryn/
    - Update `RepoOwner`, `RepoName`, and `Branch` in `Loader.lua` (or pass them in the override table).
    - Run `loadstring(game:HttpGet("https://raw.githubusercontent.com/<Owner>/<Repo>/<Branch>/Loader.lua"))()`.
 2. **Local workspace execution**:
-   - Copy the `Ryn` folder (or `Loader.lua`, `init.lua`, and `src/`) into your Potassium `workspace` directory.
+   - Copy the `Ryn` folder (or `Loader.lua` and `src/`) into your Potassium `workspace` directory.
    - Execute `loadstring(readfile("Loader.lua"))()` or `loadstring(readfile("Ryn/Loader.lua"))()`.
 3. **Config persistence**:
    - Saved configs are written to `workspace/RynConfigs/<name>.json` via `writefile`/`readfile`.

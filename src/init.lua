@@ -4,7 +4,7 @@
 
     Usage:
       1. Direct local execution (Potassium workspace):
-         local Ryn = loadstring(readfile("init.lua"))()
+         local Ryn = loadstring(readfile("src/init.lua"))()
       2. Custom module loader (e.g. from Loader.lua):
          local Ryn = loadstring(source)(function(path) ... return fn end)
 ]]
