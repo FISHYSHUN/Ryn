@@ -11,17 +11,33 @@ return function(Ryn)
     local Players = Services.Players
     local RunService = Services.RunService
     local TweenService = Services.TweenService
+    local ReplicatedStorage = Services.getService and Services.getService("ReplicatedStorage") or game:GetService("ReplicatedStorage")
+    local ReplicatedFirst = Services.getService and Services.getService("ReplicatedFirst") or game:GetService("ReplicatedFirst")
     local LocalPlayer = Services.LocalPlayer
     local track = Ryn._Internal.track
     local create = Ryn._Internal.create
     local RootGui = Ryn._Internal.RootGui
 
+    local ArsenalState = nil
+    pcall(function()
+        local client = ReplicatedFirst:FindFirstChild("Client")
+        local util = client and client:FindFirstChild("Utility")
+        local stateMod = util and util:FindFirstChild("State")
+        if stateMod then
+            ArsenalState = require(stateMod)
+        end
+    end)
+
     local MUZZLE_NAMES = {
+        "Flash",
         "Muzzle",
         "MuzzleAttachment",
         "FirePoint",
         "Barrel",
         "Tip",
+        "2Flash",
+        "MuzzleFlash",
+        "ShootPart",
         "Handle",
     }
 
@@ -31,6 +47,11 @@ return function(Ryn)
             Use3DParts = true,
             MaxDistance = 500,
             DirectionMode = "Camera", -- "Camera" | "Muzzle"
+            AutoDetectProjectile = true,
+            ForceTrajectory = false,
+            TrajectorySteps = 28,
+            DefaultProjectileSpeed = 180,
+            Gravity = nil, -- nil = workspace.Gravity
             ShowOrigin = true,
             ShowRay = true,
             ShowEndpoint = true,
@@ -57,6 +78,7 @@ return function(Ryn)
         _Gui = {},
         _Folder3D = nil,
         _Parts3D = {},
+        _TrajectoryParts = {},
         _LastResult = nil,
     }
 
@@ -64,32 +86,61 @@ return function(Ryn)
         return workspace.CurrentCamera
     end
 
-    local function findMuzzleOrigin(character)
-        if not character then
-            return nil, "Camera", nil
+    local function searchContainerForMuzzle(container, prefix)
+        if not container then
+            return nil, nil
         end
-        local tool = character:FindFirstChildOfClass("Tool")
-        if not tool then
-            return nil, "Camera", nil
-        end
-
         for _, name in ipairs(MUZZLE_NAMES) do
-            local inst = tool:FindFirstChild(name, true)
+            local inst = container:FindFirstChild(name, true)
             if inst then
                 if inst:IsA("Attachment") then
-                    return inst.WorldCFrame, "Tool." .. inst.Name, tool
+                    return inst.WorldCFrame, prefix .. "." .. inst.Name
                 elseif inst:IsA("BasePart") then
-                    return inst.CFrame, "Tool." .. inst.Name, tool
+                    return inst.CFrame, prefix .. "." .. inst.Name
+                end
+            end
+        end
+        return nil, nil
+    end
+
+    local function findMuzzleOrigin(character)
+        if character then
+            local tool = character:FindFirstChildOfClass("Tool")
+            if tool then
+                local cf, src = searchContainerForMuzzle(tool, "Tool")
+                if cf then
+                    return cf, src, tool
+                end
+                local anyPart = tool:FindFirstChildWhichIsA("BasePart")
+                if anyPart then
+                    return anyPart.CFrame, "Tool." .. anyPart.Name, tool
+                end
+                return nil, "Camera", tool
+            end
+        end
+
+        local cam = getCamera()
+        if cam then
+            local arms = cam:FindFirstChild("Arms")
+            if arms then
+                local cf, src = searchContainerForMuzzle(arms, "Arms")
+                if cf then
+                    return cf, src, arms
                 end
             end
         end
 
-        local anyPart = tool:FindFirstChildWhichIsA("BasePart")
-        if anyPart then
-            return anyPart.CFrame, "Tool." .. anyPart.Name, tool
+        if character then
+            local gun = character:FindFirstChild("Gun") or character:FindFirstChild("Weapon")
+            if gun then
+                local cf, src = searchContainerForMuzzle(gun, gun.Name)
+                if cf then
+                    return cf, src, gun
+                end
+            end
         end
 
-        return nil, "Camera", tool
+        return nil, "Camera", nil
     end
 
     local function resolveHitPlayer(instance)
@@ -109,6 +160,49 @@ return function(Ryn)
         return nil
     end
 
+    local function detectWeaponBallistics(character, tool)
+        local gunObj = nil
+        local wepName = nil
+
+        if ArsenalState and ArsenalState.gun then
+            gunObj = ArsenalState.gun
+            wepName = gunObj.Name
+        elseif character then
+            local eq = character:FindFirstChild("EquippedWep")
+            if eq and eq:IsA("StringValue") and eq.Value ~= "" then
+                wepName = eq.Value
+                local weps = ReplicatedStorage:FindFirstChild("Weapons")
+                gunObj = weps and weps:FindFirstChild(wepName) or nil
+            end
+        end
+
+        if not gunObj and tool then
+            gunObj = tool
+            wepName = tool.Name
+        end
+
+        local isProjectile = false
+        local speed = WeaponVisuals.Config.DefaultProjectileSpeed or 180
+        if gunObj then
+            if gunObj:FindFirstChild("Projectile") ~= nil or gunObj:GetAttribute("Projectile") == true then
+                isProjectile = true
+            end
+            local speedVal = gunObj:FindFirstChild("Speed")
+            if speedVal and speedVal:IsA("ValueBase") and tonumber(speedVal.Value) then
+                local raw = tonumber(speedVal.Value)
+                speed = raw > 400 and (raw * 0.07) or raw
+            end
+        end
+
+        if WeaponVisuals.Config.ForceTrajectory then
+            isProjectile = true
+        elseif not WeaponVisuals.Config.AutoDetectProjectile then
+            isProjectile = false
+        end
+
+        return isProjectile, math.max(10, speed), wepName or "Weapon"
+    end
+
     function WeaponVisuals:GetOriginAndEndpoint()
         local cam = getCamera()
         if not cam then
@@ -117,13 +211,17 @@ return function(Ryn)
 
         local character = LocalPlayer and LocalPlayer.Character
         local muzzleCF, originSource, tool = findMuzzleOrigin(character)
-        local origin = muzzleCF and muzzleCF.Position or cam.CFrame.Position
+        if not muzzleCF and ArsenalState and typeof(ArsenalState.flashcf) == "CFrame" and ArsenalState.flashcf ~= CFrame.identity then
+            muzzleCF = cam.CFrame * ArsenalState.flashcf
+            originSource = "Arsenal.flashcf"
+        end
+        local origin = muzzleCF and muzzleCF.Position or (cam.CFrame.Position + cam.CFrame.LookVector * 1.2)
 
         local maxDist = math.max(1, self.Config.MaxDistance or 500)
         local params = RaycastParams.new()
         params.FilterType = Enum.RaycastFilterType.Exclude
         params.IgnoreWater = true
-        local excludes = {}
+        local excludes = { cam }
         if character then
             table.insert(excludes, character)
         end
@@ -142,23 +240,69 @@ return function(Ryn)
             direction = delta.Magnitude > 0.001 and delta.Unit or cam.CFrame.LookVector
         end
 
-        local rayResult = workspace:Raycast(origin, direction * maxDist, params)
-        local endpoint = rayResult and rayResult.Position or (origin + direction * maxDist)
-        local normal = rayResult and rayResult.Normal or -direction
-        local distance = (endpoint - origin).Magnitude
-        local hitInstance = rayResult and rayResult.Instance or nil
-        local hitPlayer = resolveHitPlayer(hitInstance)
+        local isProjectile, projSpeed, wepName = detectWeaponBallistics(character, tool)
+        local gravity = self.Config.Gravity or workspace.Gravity or 196.2
+        local segments = {}
+        local endpoint, normal, hitInstance, hitPlayer
+        local totalDistance = 0
+
+        if isProjectile then
+            local steps = math.clamp(self.Config.TrajectorySteps or 28, 6, 48)
+            local totalTime = maxDist / projSpeed
+            local dt = totalTime / steps
+            local pos = origin
+            local vel = direction * projSpeed
+            local gVec = Vector3.new(0, -gravity, 0)
+
+            for _ = 1, steps do
+                local nextPos = pos + vel * dt + 0.5 * gVec * dt * dt
+                local stepDelta = nextPos - pos
+                local stepRay = workspace:Raycast(pos, stepDelta, params)
+                if stepRay then
+                    table.insert(segments, { pos, stepRay.Position })
+                    totalDistance += (stepRay.Position - pos).Magnitude
+                    endpoint = stepRay.Position
+                    normal = stepRay.Normal
+                    hitInstance = stepRay.Instance
+                    hitPlayer = resolveHitPlayer(hitInstance)
+                    break
+                else
+                    table.insert(segments, { pos, nextPos })
+                    totalDistance += stepDelta.Magnitude
+                    pos = nextPos
+                    vel = vel + gVec * dt
+                end
+            end
+
+            if not endpoint then
+                endpoint = pos
+                normal = -vel.Unit
+            end
+        else
+            local rayResult = workspace:Raycast(origin, direction * maxDist, params)
+            endpoint = rayResult and rayResult.Position or (origin + direction * maxDist)
+            normal = rayResult and rayResult.Normal or -direction
+            totalDistance = (endpoint - origin).Magnitude
+            hitInstance = rayResult and rayResult.Instance or nil
+            hitPlayer = resolveHitPlayer(hitInstance)
+            table.insert(segments, { origin, endpoint })
+        end
 
         local result = {
             Origin = origin,
             Endpoint = endpoint,
             Normal = normal,
-            Distance = distance,
+            Distance = totalDistance,
             HitInstance = hitInstance,
             HitPlayer = hitPlayer,
             Direction = direction,
             OriginSource = originSource,
             Tool = tool,
+            WeaponName = wepName,
+            IsProjectile = isProjectile,
+            ProjectileSpeed = projSpeed,
+            Gravity = gravity,
+            Segments = segments,
         }
         self._LastResult = result
         return result
@@ -244,6 +388,11 @@ return function(Ryn)
         if p.normalPart then p.normalPart.Transparency = 1 end
         if p.ricochetPart then p.ricochetPart.Transparency = 1 end
         if p.billboard then p.billboard.Enabled = false end
+        for _, seg in ipairs(WeaponVisuals._TrajectoryParts) do
+            if seg and seg.Parent then
+                seg.Transparency = 1
+            end
+        end
     end
 
     function WeaponVisuals:SpawnTracer(origin, endpoint, hitPlayer)
@@ -492,13 +641,45 @@ return function(Ryn)
             p.originPart.Transparency = 1
         end
 
-        if cfg.ShowRay and data.Distance > 0.05 then
+        if cfg.ShowRay and data.Segments and #data.Segments > 1 then
+            p.rayPart.Transparency = 1
+            local folder = WeaponVisuals._Folder3D
+            for i, seg in ipairs(data.Segments) do
+                local a, b = seg[1], seg[2]
+                local segLen = (b - a).Magnitude
+                local part = WeaponVisuals._TrajectoryParts[i]
+                if not part or not part.Parent then
+                    part = createNeonPart("TrajSeg_" .. i, Vector3.new(0.06, 0.06, 1), folder)
+                    WeaponVisuals._TrajectoryParts[i] = part
+                end
+                if segLen > 0.02 then
+                    part.Size = Vector3.new(0.06, 0.06, segLen)
+                    part.CFrame = CFrame.lookAt((a + b) * 0.5, b)
+                    part.Color = rayColor
+                    part.Transparency = 0.2
+                else
+                    part.Transparency = 1
+                end
+            end
+            for i = #data.Segments + 1, #WeaponVisuals._TrajectoryParts do
+                local part = WeaponVisuals._TrajectoryParts[i]
+                if part and part.Parent then
+                    part.Transparency = 1
+                end
+            end
+        elseif cfg.ShowRay and data.Distance > 0.05 then
+            for _, seg in ipairs(WeaponVisuals._TrajectoryParts) do
+                if seg and seg.Parent then seg.Transparency = 1 end
+            end
             p.rayPart.Size = Vector3.new(0.06, 0.06, math.max(0.05, data.Distance))
             p.rayPart.CFrame = CFrame.lookAt((data.Origin + data.Endpoint) * 0.5, data.Endpoint)
             p.rayPart.Color = rayColor
             p.rayPart.Transparency = 0.2
         else
             p.rayPart.Transparency = 1
+            for _, seg in ipairs(WeaponVisuals._TrajectoryParts) do
+                if seg and seg.Parent then seg.Transparency = 1 end
+            end
         end
 
         if cfg.ShowEndpoint then

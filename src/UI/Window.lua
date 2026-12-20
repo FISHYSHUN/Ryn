@@ -2057,7 +2057,7 @@ return function(Ryn)
                     textW = sz.X
                 end
             end
-            local baseTabWidth = math.max(96, math.ceil(textW) + 44)
+            local baseTabWidth = math.max(76, math.ceil(textW) + 34)
             local closeExtra = closable and 18 or 0
             local currentBadgeW = 0
 
@@ -2224,6 +2224,20 @@ return function(Ryn)
                 end
                 setActive(true)
                 Window.ActiveTab = Tab
+
+                -- Scroll tabStrip horizontally if tabBtn is outside visible bounds
+                task.defer(function()
+                    if not tabBtn or not tabBtn.Parent or not tabStrip or not tabStrip.Parent then return end
+                    local stripLeft = tabStrip.AbsolutePosition.X
+                    local stripRight = stripLeft + tabStrip.AbsoluteSize.X
+                    local btnLeft = tabBtn.AbsolutePosition.X
+                    local btnRight = btnLeft + tabBtn.AbsoluteSize.X
+                    if btnRight > stripRight then
+                        tabStrip.CanvasPosition = Vector2.new(tabStrip.CanvasPosition.X + (btnRight - stripRight) + 12, 0)
+                    elseif btnLeft < stripLeft then
+                        tabStrip.CanvasPosition = Vector2.new(math.max(0, tabStrip.CanvasPosition.X - (stripLeft - btnLeft) - 12), 0)
+                    end
+                end)
             end
 
             function Tab:Close()
