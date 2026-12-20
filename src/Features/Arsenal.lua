@@ -9,6 +9,10 @@
 return function(Ryn)
     local Services = Ryn._Services
     local RunService = Services.RunService
+    local UserInputService = Services.UserInputService
+    local TweenService = Services.TweenService
+    local Players = Services.Players
+    local LocalPlayer = Services.LocalPlayer
     local ReplicatedStorage = Services.getService("ReplicatedStorage")
     local ReplicatedFirst = Services.getService("ReplicatedFirst")
     local track = Ryn._Internal.track
@@ -39,11 +43,17 @@ return function(Ryn)
         NoSlowdown = false,
         InfiniteAmmo = false,
         ThirdPerson = false,
+        BulletType = "Default", -- "Default" | "Rocket" | "Plasma" | "Bomb" | "Bow" | "Snowball"
+        VisualBulletType = "None", -- "None" | "Rocket" | "Plasma" | "Laser" | "Fireball" | "Snowball" | "Arrow"
+        VisualBulletSpeed = 240,
     }
 
     Arsenal.Config = Config
 
     local backups = {} -- [ValueBase] = originalValue
+    local addedInstances = {} -- newly synthesized projectile Value objects
+    local visualBulletsFolder = nil
+    local activeProjectiles = {} -- active visual projectile parts
     local cachedState = nil
     local stateChecked = false
     local origThirdPerson = nil
@@ -94,9 +104,83 @@ return function(Ryn)
         end
     end
 
+    local BULLET_PRESETS = {
+        Rocket = { Template = "Rocket Launcher", Projectile = "Rocket", Speed = 110, BlastRadius = 12 },
+        Plasma = { Template = "Plasma Launcher", Projectile = "Plasma", Speed = 180, BlastRadius = 8 },
+        Bomb = { Template = "Bomb", Projectile = "Bomb", Speed = 75, BlastRadius = 16 },
+        Bow = { Template = "Bow", Projectile = "Arrow", Speed = 220, BlastRadius = 0 },
+        Snowball = { Template = "Snowball", Projectile = "Snowball", Speed = 140, BlastRadius = 4 },
+    }
+
+    local function clearAddedInstances()
+        for _, inst in ipairs(addedInstances) do
+            if inst and inst.Parent then
+                pcall(function() inst:Destroy() end)
+            end
+        end
+        table.clear(addedInstances)
+    end
+
+    local function setOrCreateValue(weapon, name, className, newValue)
+        local existing = weapon:FindFirstChild(name)
+        if existing and existing:IsA("ValueBase") then
+            setVal(existing, true, newValue)
+            return
+        end
+        local ok, inst = pcall(Instance.new, className)
+        if ok and inst then
+            inst.Name = name
+            inst.Value = newValue
+            inst.Parent = weapon
+            table.insert(addedInstances, inst)
+        end
+    end
+
+    local function restoreProjectileValues(weapons)
+        clearAddedInstances()
+        if not weapons then return end
+        for _, weapon in ipairs(weapons:GetChildren()) do
+            for _, name in ipairs({ "Projectile", "Speed", "BlastRadius" }) do
+                local v = weapon:FindFirstChild(name)
+                if v and backups[v] ~= nil then
+                    pcall(function() v.Value = backups[v] end)
+                    backups[v] = nil
+                end
+            end
+        end
+    end
+
     function Arsenal:Apply()
         local weapons = getWeaponsFolder()
         if weapons then
+            local bulletType = Config.BulletType or "Default"
+            if bulletType == "Default" then
+                restoreProjectileValues(weapons)
+            else
+                clearAddedInstances()
+                local preset = BULLET_PRESETS[bulletType]
+                local templateWeapon = preset and weapons:FindFirstChild(preset.Template)
+                local tmplProj = templateWeapon and templateWeapon:FindFirstChild("Projectile")
+                local tmplSpeed = templateWeapon and templateWeapon:FindFirstChild("Speed")
+                local tmplBlast = templateWeapon and templateWeapon:FindFirstChild("BlastRadius")
+
+                local projVal = (tmplProj and tmplProj:IsA("ValueBase") and tmplProj.Value)
+                    or (preset and preset.Projectile) or bulletType
+                local speedVal = (tmplSpeed and tmplSpeed:IsA("NumberValue") and tmplSpeed.Value)
+                    or (preset and preset.Speed) or 140
+                local blastVal = (tmplBlast and tmplBlast:IsA("NumberValue") and tmplBlast.Value)
+                    or (preset and preset.BlastRadius) or 0
+
+                for _, weapon in ipairs(weapons:GetChildren()) do
+                    if weapon ~= templateWeapon then
+                        local projClass = (type(projVal) == "boolean") and "BoolValue" or "StringValue"
+                        setOrCreateValue(weapon, "Projectile", projClass, projVal)
+                        setOrCreateValue(weapon, "Speed", "NumberValue", speedVal)
+                        setOrCreateValue(weapon, "BlastRadius", "NumberValue", blastVal)
+                    end
+                end
+            end
+
             for _, weapon in ipairs(weapons:GetChildren()) do
                 for _, desc in ipairs(weapon:GetDescendants()) do
                     if desc:IsA("ValueBase") then
@@ -156,6 +240,7 @@ return function(Ryn)
     end
 
     function Arsenal:RestoreAll()
+        clearAddedInstances()
         for valObj, orig in pairs(backups) do
             if valObj and valObj.Parent then
                 pcall(function()
@@ -172,6 +257,156 @@ return function(Ryn)
         end
         return self
     end
+
+    -- 2. Visual-Only Bullet Replacer
+    local VISUAL_BULLET_STYLES = {
+        Rocket = { Size = Vector3.new(0.45, 0.45, 1.8), Color = Color3.fromRGB(255, 120, 40), Shape = Enum.PartType.Block, TrailColor = Color3.fromRGB(255, 200, 90) },
+        Plasma = { Size = Vector3.new(0.75, 0.75, 0.75), Color = Color3.fromRGB(90, 220, 255), Shape = Enum.PartType.Ball },
+        Laser = { Size = Vector3.new(0.16, 0.16, 3.2), Color = Color3.fromRGB(255, 50, 90), Shape = Enum.PartType.Block },
+        Fireball = { Size = Vector3.new(0.95, 0.95, 0.95), Color = Color3.fromRGB(255, 95, 25), Shape = Enum.PartType.Ball },
+        Snowball = { Size = Vector3.new(0.65, 0.65, 0.65), Color = Color3.fromRGB(235, 245, 255), Shape = Enum.PartType.Ball, Material = Enum.Material.SmoothPlastic },
+        Arrow = { Size = Vector3.new(0.14, 0.14, 2.4), Color = Color3.fromRGB(220, 190, 120), Shape = Enum.PartType.Block },
+    }
+
+    local function ensureVisualFolder()
+        local cam = workspace.CurrentCamera
+        if not cam then return nil end
+        if visualBulletsFolder and visualBulletsFolder.Parent == cam then
+            return visualBulletsFolder
+        end
+        local f = Instance.new("Folder")
+        f.Name = "RynArsenalVisualBullets"
+        f.Parent = cam
+        visualBulletsFolder = f
+        return f
+    end
+
+    local function getShotOriginAndEndpoint()
+        if Ryn.WeaponVisuals and typeof(Ryn.WeaponVisuals.GetOriginAndEndpoint) == "function" then
+            local ok, data = pcall(function()
+                return Ryn.WeaponVisuals:GetOriginAndEndpoint()
+            end)
+            if ok and type(data) == "table" and data.Origin and data.Endpoint then
+                return data.Origin, data.Endpoint
+            end
+        end
+        local cam = workspace.CurrentCamera
+        if not cam then return nil, nil end
+        local origin = cam.CFrame.Position + cam.CFrame.LookVector * 2
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        if LocalPlayer and LocalPlayer.Character then
+            params.FilterDescendantsInstances = { LocalPlayer.Character, cam }
+        else
+            params.FilterDescendantsInstances = { cam }
+        end
+        local hit = workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * 1000, params)
+        local endpoint = hit and hit.Position or (cam.CFrame.Position + cam.CFrame.LookVector * 500)
+        return origin, endpoint
+    end
+
+    local function spawnImpactFlash(pos, color)
+        local folder = ensureVisualFolder()
+        if not folder then return end
+        local flash = Instance.new("Part")
+        flash.Name = "ImpactFlash"
+        flash.Anchored = true
+        flash.CanCollide = false
+        flash.CanQuery = false
+        flash.CanTouch = false
+        flash.CastShadow = false
+        flash.Shape = Enum.PartType.Ball
+        flash.Material = Enum.Material.Neon
+        flash.Color = color
+        flash.Size = Vector3.new(0.6, 0.6, 0.6)
+        flash.Transparency = 0.15
+        flash.CFrame = CFrame.new(pos)
+        flash.Parent = folder
+        activeProjectiles[flash] = true
+
+        local tw = TweenService:Create(flash, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Size = Vector3.new(3.2, 3.2, 3.2),
+            Transparency = 1,
+        })
+        tw.Completed:Connect(function()
+            activeProjectiles[flash] = nil
+            if flash and flash.Parent then
+                flash:Destroy()
+            end
+        end)
+        tw:Play()
+    end
+
+    function Arsenal:SpawnVisualBullet(bulletType)
+        local kind = bulletType or Config.VisualBulletType
+        if not kind or kind == "None" then return end
+        local style = VISUAL_BULLET_STYLES[kind] or VISUAL_BULLET_STYLES.Plasma
+        local origin, endpoint = getShotOriginAndEndpoint()
+        if not origin or not endpoint then return end
+
+        local folder = ensureVisualFolder()
+        if not folder then return end
+
+        local dist = (endpoint - origin).Magnitude
+        if dist < 0.5 then return end
+
+        local proj = Instance.new("Part")
+        proj.Name = "VisualBullet_" .. kind
+        proj.Anchored = true
+        proj.CanCollide = false
+        proj.CanQuery = false
+        proj.CanTouch = false
+        proj.CastShadow = false
+        proj.Shape = style.Shape or Enum.PartType.Block
+        proj.Material = style.Material or Enum.Material.Neon
+        proj.Color = style.Color
+        proj.Size = style.Size
+        proj.CFrame = CFrame.lookAt(origin, endpoint)
+        proj.Parent = folder
+        activeProjectiles[proj] = true
+
+        if style.TrailColor then
+            local glow = Instance.new("Part")
+            glow.Name = "Exhaust"
+            glow.Anchored = false
+            glow.Massless = true
+            glow.CanCollide = false
+            glow.CanQuery = false
+            glow.CanTouch = false
+            glow.CastShadow = false
+            glow.Shape = Enum.PartType.Ball
+            glow.Material = Enum.Material.Neon
+            glow.Color = style.TrailColor
+            glow.Size = Vector3.new(0.55, 0.55, 0.55)
+            glow.CFrame = proj.CFrame * CFrame.new(0, 0, style.Size.Z * 0.6)
+            glow.Parent = proj
+            local weld = Instance.new("WeldConstraint")
+            weld.Part0 = proj
+            weld.Part1 = glow
+            weld.Parent = glow
+        end
+
+        local speed = math.max(20, tonumber(Config.VisualBulletSpeed) or 240)
+        local duration = math.clamp(dist / speed, 0.03, 3)
+        local tw = TweenService:Create(proj, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
+            CFrame = CFrame.lookAt(endpoint, endpoint + (endpoint - origin).Unit),
+        })
+        tw.Completed:Connect(function()
+            activeProjectiles[proj] = nil
+            if proj and proj.Parent then
+                proj:Destroy()
+            end
+            spawnImpactFlash(endpoint, style.Color)
+        end)
+        tw:Play()
+    end
+
+    trackLocal(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if Ryn._Unloaded or gameProcessed then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1 and Config.VisualBulletType ~= "None" then
+            Arsenal:SpawnVisualBullet(Config.VisualBulletType)
+        end
+    end))
 
     function Arsenal:Start()
         running = true
@@ -231,6 +466,16 @@ return function(Ryn)
             pcall(function() conn:Disconnect() end)
         end
         table.clear(connections)
+        for p in pairs(activeProjectiles) do
+            if p and p.Parent then
+                pcall(function() p:Destroy() end)
+            end
+        end
+        table.clear(activeProjectiles)
+        if visualBulletsFolder and visualBulletsFolder.Parent then
+            pcall(function() visualBulletsFolder:Destroy() end)
+            visualBulletsFolder = nil
+        end
         self:RestoreAll()
     end
 

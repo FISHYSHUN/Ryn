@@ -1734,26 +1734,23 @@ return function(Ryn)
         }, parent)
         bindTheme(page, { ScrollBarImageColor3 = "AccentDark" })
 
-        create("UIPadding", {
-            PaddingLeft = UDim.new(0, 12),
-            PaddingRight = UDim.new(0, 16),
-            PaddingTop = UDim.new(0, 10),
-            PaddingBottom = UDim.new(0, 12),
-        }, page)
-
         local columnsWrap = create("Frame", {
             Name = "Columns",
             BackgroundTransparency = 1,
-            Size = UDim2.new(1, 0, 0, 0),
+            Position = UDim2.fromOffset(12, 10),
+            Size = UDim2.new(1, -28, 0, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
             ZIndex = 11,
         }, page)
+        create("UIPadding", {
+            PaddingBottom = UDim.new(0, 12),
+        }, columnsWrap)
 
         local leftCol = create("Frame", {
             Name = "LeftColumn",
             BackgroundTransparency = 1,
             Position = UDim2.new(0, 0, 0, 0),
-            Size = UDim2.new(0.5, -5, 0, 0),
+            Size = UDim2.new(0.5, -6, 0, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
             ZIndex = 11,
         }, columnsWrap)
@@ -1765,8 +1762,8 @@ return function(Ryn)
         local rightCol = create("Frame", {
             Name = "RightColumn",
             BackgroundTransparency = 1,
-            Position = UDim2.new(0.5, 5, 0, 0),
-            Size = UDim2.new(0.5, -5, 0, 0),
+            Position = UDim2.new(0.5, 6, 0, 0),
+            Size = UDim2.new(0.5, -6, 0, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
             ZIndex = 11,
         }, columnsWrap)
@@ -1851,6 +1848,131 @@ return function(Ryn)
             PaddingBottom = UDim.new(0, 0),
         }, tabStrip)
 
+        -- Plus (+) Button at end of BrowserTabStrip to reopen closed tabs
+        local plusBtn = create("TextButton", {
+            Name = "PlusTabBtn",
+            AutoButtonColor = false,
+            BorderSizePixel = 0,
+            LayoutOrder = 999999,
+            Size = UDim2.fromOffset(28, 28),
+            Text = "",
+            ZIndex = 12,
+        }, tabStrip)
+        bindTheme(plusBtn, { BackgroundColor3 = "ControlBg" })
+        local plusIconWrap = create("Frame", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(6, 6),
+            Size = UDim2.fromOffset(16, 16),
+            ZIndex = 13,
+        }, plusBtn)
+        renderPixelIcon(plusIconWrap, "Plus", 2, "Accent")
+
+        plusBtn.MouseEnter:Connect(function()
+            bindTheme(plusBtn, { BackgroundColor3 = "ControlHover" })
+        end)
+        plusBtn.MouseLeave:Connect(function()
+            bindTheme(plusBtn, { BackgroundColor3 = "ControlBg" })
+        end)
+
+        local plusOpen = false
+        plusBtn.MouseButton1Click:Connect(function()
+            if plusOpen then
+                closeActivePopup()
+                return
+            end
+            closeActivePopup()
+            plusOpen = true
+
+            local closedTabs = {}
+            for _, t in ipairs(Window.Tabs) do
+                if not t.OpenState then
+                    table.insert(closedTabs, t)
+                end
+            end
+
+            local popW = 160
+            local popH = (#closedTabs == 0) and 34 or math.min(200, #closedTabs * 26 + 8)
+            local absPos = plusBtn.AbsolutePosition
+            local absSize = plusBtn.AbsoluteSize
+            local px, py = clampPopupPosition(absPos.X, absPos.Y + absSize.Y + 4, popW, popH)
+
+            local popOuter, popBody = createPixelBox(OverlayLayer, {
+                Name = "PlusTabPopup",
+                Position = UDim2.fromOffset(px, py),
+                Size = UDim2.fromOffset(popW, popH),
+                ZIndex = 110,
+            }, "OuterBorder", "AccentDark", "WindowBg")
+
+            if #closedTabs == 0 then
+                local emptyLbl = create("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Size = UDim2.fromScale(1, 1),
+                    Font = MONO_FONT,
+                    Text = "All tabs open",
+                    TextSize = 11,
+                    ZIndex = 111,
+                }, popBody)
+                bindTheme(emptyLbl, { TextColor3 = "TextMuted" })
+            else
+                local scroll = create("ScrollingFrame", {
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Size = UDim2.fromScale(1, 1),
+                    CanvasSize = UDim2.new(0, 0, 0, 0),
+                    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                    ScrollBarThickness = 3,
+                    ZIndex = 111,
+                }, popBody)
+                bindTheme(scroll, { ScrollBarImageColor3 = "Accent" })
+                create("UIListLayout", {
+                    SortOrder = Enum.SortOrder.LayoutOrder,
+                    Padding = UDim.new(0, 2),
+                }, scroll)
+                create("UIPadding", {
+                    PaddingLeft = UDim.new(0, 4),
+                    PaddingRight = UDim.new(0, 4),
+                    PaddingTop = UDim.new(0, 4),
+                    PaddingBottom = UDim.new(0, 4),
+                }, scroll)
+
+                for _, ct in ipairs(closedTabs) do
+                    local itemBtn = create("TextButton", {
+                        AutoButtonColor = false,
+                        BorderSizePixel = 0,
+                        Size = UDim2.new(1, 0, 0, 24),
+                        Font = MONO_FONT,
+                        Text = "  + " .. ct.Name,
+                        TextSize = 12,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        ZIndex = 112,
+                    }, scroll)
+                    bindTheme(itemBtn, { BackgroundColor3 = "ControlBg", TextColor3 = "Text" })
+                    itemBtn.MouseEnter:Connect(function()
+                        bindTheme(itemBtn, { BackgroundColor3 = "ControlHover" })
+                    end)
+                    itemBtn.MouseLeave:Connect(function()
+                        bindTheme(itemBtn, { BackgroundColor3 = "ControlBg" })
+                    end)
+                    itemBtn.MouseButton1Click:Connect(function()
+                        ct:Open()
+                        closeActivePopup()
+                    end)
+                end
+            end
+
+            setActivePopup({
+                Frame = popOuter,
+                Trigger = plusBtn,
+                Close = function()
+                    plusOpen = false
+                    if popOuter and popOuter.Parent then
+                        popOuter:Destroy()
+                    end
+                end,
+            })
+        end)
+
         -- Content Viewport (starts directly at y = 38 below BrowserTabStrip)
         local contentArea = create("Frame", {
             Name = "ContentArea",
@@ -1913,6 +2035,7 @@ return function(Ryn)
             tabCfg = tabCfg or {}
             local tabName = tabCfg.Name or ("Tab " .. (#self.Tabs + 1))
             local iconName = tabCfg.Icon or "Terminal"
+            local closable = tabCfg.Closable ~= false
             local slug = string.lower((tabName:gsub("%s+", "-")))
 
             local Tab = {
@@ -1922,6 +2045,8 @@ return function(Ryn)
                 SubTabs = {},
                 ActiveSubTab = nil,
                 Disabled = false,
+                Closable = closable,
+                OpenState = true,
             }
 
             local textW = #tabName * 9
@@ -1934,12 +2059,15 @@ return function(Ryn)
                 end
             end
             local baseTabWidth = math.max(96, math.ceil(textW) + 44)
+            local closeExtra = closable and 18 or 0
+            local currentBadgeW = 0
 
             local tabBtn = create("TextButton", {
                 Name = "Tab_" .. tabName,
                 AutoButtonColor = false,
                 BorderSizePixel = 0,
-                Size = UDim2.fromOffset(baseTabWidth, 30),
+                LayoutOrder = #self.Tabs + 1,
+                Size = UDim2.fromOffset(baseTabWidth + closeExtra, 30),
                 Text = "",
                 ZIndex = 12,
             }, tabStrip)
@@ -1968,7 +2096,7 @@ return function(Ryn)
             local tabLbl = create("TextLabel", {
                 BackgroundTransparency = 1,
                 Position = UDim2.fromOffset(30, 2),
-                Size = UDim2.new(1, -40, 1, -2),
+                Size = UDim2.new(1, -(40 + closeExtra), 1, -2),
                 Font = PIXEL_FONT,
                 Text = tabName,
                 TextSize = 13,
@@ -1981,7 +2109,7 @@ return function(Ryn)
             local badgeFrame = create("Frame", {
                 Name = "Badge",
                 BorderSizePixel = 0,
-                Position = UDim2.new(1, -10, 0.5, -7),
+                Position = UDim2.new(1, -(10 + closeExtra), 0.5, -7),
                 AnchorPoint = Vector2.new(1, 0),
                 Size = UDim2.fromOffset(20, 14),
                 Visible = false,
@@ -1999,22 +2127,51 @@ return function(Ryn)
             }, badgeFrame)
             bindTheme(badgeLbl, { TextColor3 = "WindowBg" })
 
+            local function recomputeTabWidth()
+                local badgeExtra = (currentBadgeW > 0) and (currentBadgeW + 8) or 0
+                local totalW = baseTabWidth + badgeExtra + closeExtra
+                tabBtn.Size = UDim2.fromOffset(totalW, 30)
+                tabLbl.Size = UDim2.new(1, -(40 + badgeExtra + closeExtra), 1, -2)
+                badgeFrame.Position = UDim2.new(1, -(10 + closeExtra), 0.5, -7)
+            end
+
+            if closable then
+                local tabCloseBtn = create("TextButton", {
+                    Name = "CloseTabBtn",
+                    AutoButtonColor = false,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Position = UDim2.new(1, -6, 0.5, -7),
+                    AnchorPoint = Vector2.new(1, 0),
+                    Size = UDim2.fromOffset(14, 14),
+                    Text = "",
+                    ZIndex = 14,
+                }, tabBtn)
+                local xIconWrap = create("Frame", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(3, 3),
+                    Size = UDim2.fromOffset(8, 8),
+                    ZIndex = 15,
+                }, tabCloseBtn)
+                renderPixelIcon(xIconWrap, "Close", 1, "TextMuted")
+                tabCloseBtn.MouseButton1Click:Connect(function()
+                    Tab:Close()
+                end)
+            end
+
             function Tab:SetBadge(text, colorKey)
                 if text == nil or text == "" then
+                    currentBadgeW = 0
                     badgeFrame.Visible = false
-                    tabBtn.Size = UDim2.fromOffset(baseTabWidth, 30)
-                    tabLbl.Size = UDim2.new(1, -40, 1, -2)
                 else
                     local str = tostring(text)
-                    local bw = math.max(18, #str * 7 + 8)
-                    local badgeExtra = bw + 8
+                    currentBadgeW = math.max(18, #str * 7 + 8)
                     badgeLbl.Text = str
-                    badgeFrame.Size = UDim2.fromOffset(bw, 14)
+                    badgeFrame.Size = UDim2.fromOffset(currentBadgeW, 14)
                     badgeFrame.Visible = true
                     bindTheme(badgeFrame, { BackgroundColor3 = colorKey or "Accent" })
-                    tabBtn.Size = UDim2.fromOffset(baseTabWidth + badgeExtra, 30)
-                    tabLbl.Size = UDim2.new(1, -(40 + badgeExtra), 1, -2)
                 end
+                recomputeTabWidth()
             end
 
             function Tab:SetDisabled(bool)
@@ -2023,7 +2180,7 @@ return function(Ryn)
                 tabLbl.TextTransparency = self.Disabled and 0.55 or 0
                 if self.Disabled and Window.ActiveTab == self then
                     for _, other in ipairs(Window.Tabs) do
-                        if other ~= self and not other.Disabled then
+                        if other ~= self and other.OpenState and not other.Disabled then
                             other:Select()
                             break
                         end
@@ -2061,13 +2218,42 @@ return function(Ryn)
             end
 
             function Tab:Select()
-                if self.Disabled then return end
+                if self.Disabled or not self.OpenState then return end
                 closeActivePopup()
                 for _, other in ipairs(Window.Tabs) do
                     other._SetActive(false)
                 end
                 setActive(true)
                 Window.ActiveTab = Tab
+            end
+
+            function Tab:Close()
+                if not self.OpenState then return end
+                self.OpenState = false
+                tabBtn.Visible = false
+                tabWrap.Visible = false
+                if Window.ActiveTab == self then
+                    Window.ActiveTab = nil
+                    local myIdx = table.find(Window.Tabs, self) or 1
+                    for offset = 1, #Window.Tabs do
+                        local nextTab = Window.Tabs[myIdx + offset]
+                        if nextTab and nextTab.OpenState and not nextTab.Disabled then
+                            nextTab:Select()
+                            return
+                        end
+                        local prevTab = Window.Tabs[myIdx - offset]
+                        if prevTab and prevTab.OpenState and not prevTab.Disabled then
+                            prevTab:Select()
+                            return
+                        end
+                    end
+                end
+            end
+
+            function Tab:Open()
+                self.OpenState = true
+                tabBtn.Visible = true
+                self:Select()
             end
 
             Tab._SetActive = setActive

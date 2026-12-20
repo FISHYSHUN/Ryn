@@ -56,7 +56,7 @@ Window:Center()
 -- ============================================================================
 -- TAB 1: HOME
 -- ============================================================================
-local HomeTab = Window:AddTab({ Name = "Home", Icon = "Home" })
+local HomeTab = Window:AddTab({ Name = "Home", Icon = "Home", Closable = false })
 HomeTab:SetBadge("NEW", "Accent")
 
 local HomeLeft = HomeTab:AddSection({ Name = "Session Status", Side = "Left" })
@@ -87,6 +87,33 @@ HomeLeft:AddToggle({
     Default = true,
     Callback = function(v)
         KeybindList:SetVisible(v)
+    end,
+})
+
+local HomeNotif = HomeTab:AddSection({ Name = "Notifications", Side = "Left" })
+HomeNotif:AddToggle({
+    Name = "Enable Notifications",
+    Flag = "NotificationsEnabled",
+    Default = true,
+    Callback = function(v)
+        Ryn.NotificationsEnabled = v
+    end,
+})
+HomeNotif:AddButton({
+    Name = "Test Notification",
+    Callback = function()
+        Ryn:Notify({
+            Title = "Test Toast",
+            Content = "Notifications are active.",
+            Type = "Success",
+            Duration = 3,
+        })
+    end,
+})
+HomeNotif:AddButton({
+    Name = "Clear Notifications",
+    Callback = function()
+        Ryn:ClearNotifications()
     end,
 })
 
@@ -466,6 +493,7 @@ WorldRight:AddSlider({
 -- TAB 4: MOVEMENT
 -- ============================================================================
 local MovementTab = Window:AddTab({ Name = "Movement", Icon = "Player" })
+MovementTab:Close()
 
 local MoveLeft = MovementTab:AddSection({ Name = "Locomotion", Side = "Left" })
 MoveLeft:AddToggle({
@@ -567,6 +595,7 @@ MoveRight:AddToggle({
 -- TAB 5: UTILITY
 -- ============================================================================
 local UtilityTab = Window:AddTab({ Name = "Utility", Icon = "Bolt" })
+UtilityTab:Close()
 
 local UtilLeft = UtilityTab:AddSection({ Name = "Combat & Target Helpers", Side = "Left" })
 UtilLeft:AddToggle({
@@ -791,6 +820,39 @@ ArsenalWeapon:AddButton({
     Callback = function()
         Ryn.Arsenal:RestoreAll()
         Ryn:Notify({ Title = "Arsenal", Content = "Restored original weapon values.", Type = "Info", Duration = 2 })
+    end,
+})
+
+local ArsenalBullets = ArsenalTab:AddSection({ Name = "Bullet Modifiers", Side = "Left" })
+ArsenalBullets:AddDropdown({
+    Name = "Bullet Type",
+    Flag = "ArsenalBulletType",
+    Values = { "Default", "Rocket", "Plasma", "Bomb", "Bow", "Snowball" },
+    Default = "Default",
+    Callback = function(v)
+        Ryn.Arsenal.Config.BulletType = v
+        Ryn.Arsenal:Apply()
+    end,
+})
+ArsenalBullets:AddDropdown({
+    Name = "Visual Bullet",
+    Flag = "ArsenalVisualBullet",
+    Values = { "None", "Rocket", "Plasma", "Laser", "Fireball", "Snowball", "Arrow" },
+    Default = "None",
+    Callback = function(v)
+        Ryn.Arsenal.Config.VisualBulletType = v
+    end,
+})
+ArsenalBullets:AddSlider({
+    Name = "Visual Speed",
+    Flag = "ArsenalVisualSpeed",
+    Min = 60,
+    Max = 600,
+    Increment = 10,
+    Suffix = "st/s",
+    Default = 240,
+    Callback = function(v)
+        Ryn.Arsenal.Config.VisualBulletSpeed = v
     end,
 })
 

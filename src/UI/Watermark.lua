@@ -24,7 +24,8 @@ return function(Ryn)
 
         local outer, body = createPixelBox(RootGui, {
             Name = "Watermark",
-            Position = UDim2.fromOffset(16, 16),
+            Position = cfg.Position or UDim2.new(1, -16, 0, 16),
+            AnchorPoint = cfg.AnchorPoint or Vector2.new(1, 0),
             Size = UDim2.fromOffset(250, 28),
             ZIndex = 80,
             Visible = visible,

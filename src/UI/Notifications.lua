@@ -33,6 +33,10 @@ return function(Ryn)
     local activeToasts = {}
     local toastCounter = 0
 
+    if Ryn.NotificationsEnabled == nil then
+        Ryn.NotificationsEnabled = true
+    end
+
     local function pruneDestroyedToasts()
         for i = #activeToasts, 1, -1 do
             if not activeToasts[i] or not activeToasts[i].Parent then
@@ -54,7 +58,25 @@ return function(Ryn)
         end
     end
 
+    function Ryn:ClearNotifications()
+        for i = #activeToasts, 1, -1 do
+            local toast = activeToasts[i]
+            activeToasts[i] = nil
+            if toast and toast.Parent then
+                toast:Destroy()
+            end
+        end
+        for _, child in ipairs(NotifyContainer:GetChildren()) do
+            if not child:IsA("UIListLayout") then
+                child:Destroy()
+            end
+        end
+    end
+
     function Ryn:Notify(cfg)
+        if self.NotificationsEnabled == false then
+            return
+        end
         cfg = cfg or {}
         local title = tostring(cfg.Title or "Ryn")
         local content = tostring(cfg.Content or cfg.Text or "")

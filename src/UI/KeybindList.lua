@@ -79,11 +79,13 @@ return function(Ryn)
         local visible = cfg.Visible ~= false
         local autoSync = cfg.AutoSync ~= false
         local width = tonumber(cfg.Width) or 220
-        local pos = cfg.Position or UDim2.fromOffset(16, 52)
+        local pos = cfg.Position or UDim2.new(1, -16, 0, 52)
+        local anchor = cfg.AnchorPoint or Vector2.new(1, 0)
 
         local outer, body = createPixelBox(RootGui, {
             Name = "KeybindList",
             Position = pos,
+            AnchorPoint = anchor,
             Size = UDim2.fromOffset(width, 48),
             ZIndex = 80,
             Visible = visible,

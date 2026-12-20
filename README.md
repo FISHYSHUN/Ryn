@@ -129,7 +129,8 @@ Ryn/
 | Method | Description |
 | :--- | :--- |
 | `Ryn:CreateWindow(cfg)` | Creates the main pixel-art browser window (`Title`, `Subtitle`, `Icon`, `Size`, `ToggleKey`, `UrlPrefix`). |
-| `Window:AddTab(cfg)` | Adds a browser tab button with a pixel icon (`Name`, `Icon`). |
+| `Window:AddTab(cfg)` | Adds a closable browser tab button (`Name`, `Icon`, `Closable`); `+` button re-opens closed tabs. |
+| `Tab:Close()` / `Tab:Open()` | Closes or re-opens a browser tab dynamically. |
 | `Window:AddBookmark(cfg)` | Adds a compact pinned quick-action button in the nav strip (`Name`, `Icon`, `Tooltip`, `Callback`). |
 | `Window:Center()` | Centers the window inside the current viewport. |
 | `Tab:AddSubTab(cfg)` | Adds a sub-page pill below the breadcrumb bar (`ryn://tab/subtab`) with its own `AddSection`. |
@@ -148,7 +149,8 @@ Ryn/
 | `Section:AddProgressBar(cfg)` | Adds a stepped pixel progress bar (`:Set(val, max, customLabel)`). |
 | `Section:AddStatus(cfg)` | Adds a live status row with colored pixel LED (`:SetStatus(text, type)`). |
 | `Section:AddLogBox(cfg)` | Adds a scrollable monospace log box (`:Log(msg, level)`, `:Clear()`). |
-| `Ryn:Notify(cfg)` | Displays a bottom-right pixel toast notification (`Title`, `Content`, `Type`, `Duration`). |
+| `Ryn:Notify(cfg)` | Displays a bottom-right pixel toast notification (`Title`, `Content`, `Type`, `Duration`); gated by `Ryn.NotificationsEnabled`. |
+| `Ryn:ClearNotifications()` | Dismisses all active toast notifications immediately. |
 | `Ryn:CreateWatermark(cfg)` | Creates a live FPS/Ping pixel HUD bar (`Title`, `Visible`). |
 | `Ryn:CreateKeybindList(cfg)` | Creates a draggable active keybinds HUD overlay (`Title`, `Visible`, `:Update`, `:Refresh`, `:Destroy`). |
 | `Ryn:Dialog(cfg)` | Opens a modal overlay with backdrop dim, icon, `Title`, `Content`, `Buttons`, and `Escape` dismiss. |
@@ -166,5 +168,5 @@ Ryn/
 | `Ryn.Visuals` | 10 ESP & world features (`BoxEnabled`, `NameEnabled`, `HealthBarEnabled`, `TracerEnabled`, `SkeletonEnabled`, `ChamsEnabled`, `OOFArrowsEnabled`, `FullbrightEnabled`, etc.). |
 | `Ryn.Movement` | 10 movement features (`WalkSpeedEnabled`, `JumpPowerEnabled`, `InfiniteJumpEnabled`, `FlyEnabled`, `NoclipEnabled`, `BunnyHopEnabled`, `ClickTPEnabled`, `SpinBotEnabled`, `AntiVoidEnabled`, `GhostMarkerEnabled`). |
 | `Ryn.Utility` | 10 utility features (`TriggerBotEnabled`, `HitboxEnabled`, `RapidFireEnabled`, `Spectate`, `TeleportTo`, `AntiAFKEnabled`, `ServerHop`, `Rejoin`, `SetFPSBoost`, `SetLogCallback`). |
-| `Ryn.Arsenal` | Arsenal weapon & state mods (`NoSpread`, `NoRecoil`, `RapidFire`, `FullAuto`, `InstantReload`, `InstantEquip`, `MultiBullet`, `MaxRange`, `NoSlowdown`, `InfiniteAmmo`, `ThirdPerson`, `RestoreAll`). |
+| `Ryn.Arsenal` | Arsenal weapon & state mods (`NoSpread`, `NoRecoil`, `RapidFire`, `FullAuto`, `InstantReload`, `InstantEquip`, `MultiBullet`, `MaxRange`, `NoSlowdown`, `InfiniteAmmo`, `ThirdPerson`, `BulletType`, `VisualBulletType`, `VisualBulletSpeed`, `RestoreAll`). |
 | `Ryn:Unload()` | Disconnects all tracked listeners and destroys the GUI. |
