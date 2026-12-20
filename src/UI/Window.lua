@@ -424,6 +424,7 @@ return function(Ryn)
 
         local secBody = create("Frame", {
             BorderSizePixel = 0,
+            BackgroundTransparency = 0.12,
             Size = UDim2.new(1, 0, 0, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
             ZIndex = 12,
@@ -474,14 +475,14 @@ return function(Ryn)
 
         create("UIListLayout", {
             SortOrder = Enum.SortOrder.LayoutOrder,
-            Padding = UDim.new(0, 6),
+            Padding = UDim.new(0, 8),
         }, itemsHolder)
 
         create("UIPadding", {
-            PaddingLeft = UDim.new(0, 8),
-            PaddingRight = UDim.new(0, 8),
+            PaddingLeft = UDim.new(0, 10),
+            PaddingRight = UDim.new(0, 10),
             PaddingTop = UDim.new(0, 8),
-            PaddingBottom = UDim.new(0, 8),
+            PaddingBottom = UDim.new(0, 10),
         }, itemsHolder)
 
         local Section = {}
@@ -867,7 +868,7 @@ return function(Ryn)
             local _, minusBody = createPixelBox(wrap, {
                 Name = "MinusBtn",
                 Position = UDim2.fromOffset(0, 20),
-                Size = UDim2.fromOffset(14, 14),
+                Size = UDim2.fromOffset(16, 14),
                 ZIndex = 15,
             }, "OuterBorder", "InnerBorder", "ControlBg")
             local minusBtn = create("TextButton", {
@@ -882,8 +883,8 @@ return function(Ryn)
 
             local barOuter, barBody = createPixelBox(wrap, {
                 Name = "Bar",
-                Position = UDim2.fromOffset(18, 20),
-                Size = UDim2.new(1, -36, 0, 14),
+                Position = UDim2.fromOffset(20, 20),
+                Size = UDim2.new(1, -40, 0, 14),
                 ZIndex = 15,
             }, "OuterBorder", "InnerBorder", "ControlBg")
 
@@ -898,8 +899,8 @@ return function(Ryn)
             -- [+] nudge button
             local _, plusBody = createPixelBox(wrap, {
                 Name = "PlusBtn",
-                Position = UDim2.new(1, -14, 0, 20),
-                Size = UDim2.fromOffset(14, 14),
+                Position = UDim2.new(1, -16, 0, 20),
+                Size = UDim2.fromOffset(16, 14),
                 ZIndex = 15,
             }, "OuterBorder", "InnerBorder", "ControlBg")
             local plusBtn = create("TextButton", {
@@ -1730,10 +1731,10 @@ return function(Ryn)
         bindTheme(page, { ScrollBarImageColor3 = "AccentDark" })
 
         create("UIPadding", {
-            PaddingLeft = UDim.new(0, 10),
-            PaddingRight = UDim.new(0, 10),
+            PaddingLeft = UDim.new(0, 12),
+            PaddingRight = UDim.new(0, 16),
             PaddingTop = UDim.new(0, 10),
-            PaddingBottom = UDim.new(0, 10),
+            PaddingBottom = UDim.new(0, 12),
         }, page)
 
         local columnsWrap = create("Frame", {
@@ -1800,8 +1801,13 @@ return function(Ryn)
             Position = UDim2.new(0.5, -winSize.X.Offset / 2, 0.5, -winSize.Y.Offset / 2),
             Size = winSize,
             ZIndex = 10,
+            BodyClips = true,
         }, "OuterBorder", "InnerBorder", "WindowBg")
+        winBody.ClipsDescendants = true
         Window.Frame = winOuter
+
+        -- Moving pixelated background gradient inside winBody
+        local animBg = Internal.createAnimatedPixelBg and Internal.createAnimatedPixelBg(winBody, 22, 16, 10) or nil
 
         -- Top pixel accent strip
         local topAccent = create("Frame", {
@@ -1913,7 +1919,7 @@ return function(Ryn)
             FillDirection = Enum.FillDirection.Horizontal,
             SortOrder = Enum.SortOrder.LayoutOrder,
             VerticalAlignment = Enum.VerticalAlignment.Bottom,
-            Padding = UDim.new(0, 2),
+            Padding = UDim.new(0, 4),
         }, tabStrip)
 
         create("UIPadding", {
@@ -1922,12 +1928,12 @@ return function(Ryn)
             PaddingTop = UDim.new(0, 4),
         }, tabStrip)
 
-        -- Breadcrumb / Section Header Strip (24px) — non-interactive URL-style indicator + Bookmarks (NO search!)
+        -- Breadcrumb / Section Header Strip (26px) — non-interactive URL-style indicator + Bookmarks (NO search!)
         local navStrip = create("Frame", {
             Name = "SectionNavStrip",
             BorderSizePixel = 0,
             Position = UDim2.fromOffset(0, 64),
-            Size = UDim2.new(1, 0, 0, 24),
+            Size = UDim2.new(1, 0, 0, 26),
             ZIndex = 11,
         }, winBody)
         bindTheme(navStrip, { BackgroundColor3 = "TabActive" })
@@ -1942,8 +1948,8 @@ return function(Ryn)
 
         local navPathLabel = create("TextLabel", {
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(10, 0),
-            Size = UDim2.new(1, -160, 1, -1),
+            Position = UDim2.fromOffset(12, 0),
+            Size = UDim2.new(1, -166, 1, -1),
             Font = MONO_FONT,
             Text = baseUrl .. "home",
             TextSize = 12,
@@ -1956,8 +1962,8 @@ return function(Ryn)
         local bookmarkHolder = create("Frame", {
             Name = "Bookmarks",
             BackgroundTransparency = 1,
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, -154, 0, 2),
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -158, 0.5, 0),
             Size = UDim2.fromOffset(0, 19),
             AutomaticSize = Enum.AutomaticSize.X,
             ZIndex = 12,
@@ -1971,13 +1977,13 @@ return function(Ryn)
 
         bookmarkHolder:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
             local bw = bookmarkHolder.AbsoluteSize.X
-            navPathLabel.Size = UDim2.new(1, -(162 + bw), 1, -1)
+            navPathLabel.Size = UDim2.new(1, -(170 + bw), 1, -1)
         end)
 
         local keyHintLabel = create("TextLabel", {
             BackgroundTransparency = 1,
             Position = UDim2.new(1, -150, 0, 0),
-            Size = UDim2.new(0, 140, 1, -1),
+            Size = UDim2.new(0, 138, 1, -1),
             Font = MONO_FONT,
             Text = "[" .. toggleKey.Name .. "] Toggle",
             TextSize = 11,
@@ -1990,13 +1996,18 @@ return function(Ryn)
         local contentArea = create("Frame", {
             Name = "ContentArea",
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(0, 88),
-            Size = UDim2.new(1, 0, 1, -88),
+            Position = UDim2.fromOffset(0, 90),
+            Size = UDim2.new(1, 0, 1, -90),
             ClipsDescendants = true,
             ZIndex = 11,
         }, winBody)
 
-        -- Window Toggle / Center / Minimize behavior
+        -- Window Toggle / Center / AnimatedBg / Minimize behavior
+        function Window:SetAnimatedBg(enabled)
+            if animBg and animBg.SetEnabled then
+                animBg:SetEnabled(enabled ~= false)
+            end
+        end
         function Window:SetVisible(state)
             self.Visible = state
             winOuter.Visible = state
@@ -2142,7 +2153,7 @@ return function(Ryn)
                 Disabled = false,
             }
 
-            local baseTabWidth = math.max(96, #tabName * 8 + 40)
+            local baseTabWidth = math.max(96, #tabName * 8 + 46)
 
             local tabBtn = create("TextButton", {
                 Name = "Tab_" .. tabName,
@@ -2168,7 +2179,7 @@ return function(Ryn)
 
             local tabIconWrap = create("Frame", {
                 BackgroundTransparency = 1,
-                Position = UDim2.fromOffset(8, 6),
+                Position = UDim2.fromOffset(10, 6),
                 Size = UDim2.fromOffset(16, 16),
                 ZIndex = 13,
             }, tabBtn)
@@ -2176,8 +2187,8 @@ return function(Ryn)
 
             local tabLbl = create("TextLabel", {
                 BackgroundTransparency = 1,
-                Position = UDim2.fromOffset(28, 2),
-                Size = UDim2.new(1, -34, 1, -2),
+                Position = UDim2.fromOffset(30, 2),
+                Size = UDim2.new(1, -40, 1, -2),
                 Font = PIXEL_FONT,
                 Text = tabName,
                 TextSize = 13,
@@ -2190,7 +2201,7 @@ return function(Ryn)
             local badgeFrame = create("Frame", {
                 Name = "Badge",
                 BorderSizePixel = 0,
-                Position = UDim2.new(1, -6, 0.5, -7),
+                Position = UDim2.new(1, -10, 0.5, -7),
                 AnchorPoint = Vector2.new(1, 0),
                 Size = UDim2.fromOffset(20, 14),
                 Visible = false,
@@ -2212,7 +2223,7 @@ return function(Ryn)
                 if text == nil or text == "" then
                     badgeFrame.Visible = false
                     tabBtn.Size = UDim2.fromOffset(baseTabWidth, 28)
-                    tabLbl.Size = UDim2.new(1, -34, 1, -2)
+                    tabLbl.Size = UDim2.new(1, -40, 1, -2)
                 else
                     local str = tostring(text)
                     local bw = math.max(18, #str * 7 + 8)
@@ -2221,7 +2232,7 @@ return function(Ryn)
                     badgeFrame.Visible = true
                     bindTheme(badgeFrame, { BackgroundColor3 = colorKey or "Accent" })
                     tabBtn.Size = UDim2.fromOffset(baseTabWidth + bw + 6, 28)
-                    tabLbl.Size = UDim2.new(1, -(40 + bw), 1, -2)
+                    tabLbl.Size = UDim2.new(1, -(46 + bw), 1, -2)
                 end
             end
 
@@ -2317,7 +2328,7 @@ return function(Ryn)
                     subTabBar = create("ScrollingFrame", {
                         Name = "SubTabBar",
                         BorderSizePixel = 0,
-                        Size = UDim2.new(1, 0, 0, 28),
+                        Size = UDim2.new(1, 0, 0, 30),
                         CanvasSize = UDim2.new(0, 0, 0, 0),
                         AutomaticCanvasSize = Enum.AutomaticSize.X,
                         ScrollBarThickness = 0,
@@ -2332,13 +2343,15 @@ return function(Ryn)
                         Padding = UDim.new(0, 6),
                     }, subTabBar)
                     create("UIPadding", {
-                        PaddingLeft = UDim.new(0, 10),
-                        PaddingRight = UDim.new(0, 10),
+                        PaddingLeft = UDim.new(0, 12),
+                        PaddingRight = UDim.new(0, 12),
+                        PaddingTop = UDim.new(0, 6),
+                        PaddingBottom = UDim.new(0, 2),
                     }, subTabBar)
 
                     local subDiv = create("Frame", {
                         BorderSizePixel = 0,
-                        Position = UDim2.fromOffset(0, 27),
+                        Position = UDim2.fromOffset(0, 29),
                         Size = UDim2.new(1, 0, 0, 1),
                         ZIndex = 13,
                     }, tabWrap)
@@ -2365,8 +2378,8 @@ return function(Ryn)
                 local subPage, subLeft, subRight = createColumnPage(
                     tabWrap,
                     "SubPage_" .. subName,
-                    UDim2.fromOffset(0, 28),
-                    UDim2.new(1, 0, 1, -28),
+                    UDim2.fromOffset(0, 30),
+                    UDim2.new(1, 0, 1, -30),
                     false
                 )
 

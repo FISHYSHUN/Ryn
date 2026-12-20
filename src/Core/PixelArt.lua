@@ -6,7 +6,10 @@
 
 return function(Ryn)
     local Internal = Ryn._Internal
+    local Services = Ryn._Services
+    local RunService = Services.RunService
     local create = Internal.create
+    local track = Internal.track
     local bindTheme = Internal.bindTheme
 
     local PIXEL_FONT = Enum.Font.Arcade
@@ -371,11 +374,103 @@ return function(Ryn)
         return grad
     end
 
+    -- Animated 2x2 Bayer-dithered diagonal pixel background (~15 FPS stepped motion)
+    local function createAnimatedPixelBg(parent, cols, rows, zIndex)
+        cols = cols or 22
+        rows = rows or 16
+        zIndex = zIndex or 10
+
+        local bgFrame = create("Frame", {
+            Name = "AnimatedPixelBg",
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 1),
+            ClipsDescendants = true,
+            ZIndex = zIndex,
+        }, parent)
+
+        local BAYER_2X2 = {
+            { 0 / 4, 2 / 4 },
+            { 3 / 4, 1 / 4 },
+        }
+
+        local cells = {}
+        for y = 1, rows do
+            for x = 1, cols do
+                local cell = create("Frame", {
+                    BorderSizePixel = 0,
+                    Position = UDim2.fromScale((x - 1) / cols, (y - 1) / rows),
+                    Size = UDim2.fromScale(1 / cols, 1 / rows),
+                    ZIndex = zIndex,
+                }, bgFrame)
+                table.insert(cells, {
+                    Frame = cell,
+                    X = x,
+                    Y = y,
+                    Bayer = BAYER_2X2[((y - 1) % 2) + 1][((x - 1) % 2) + 1],
+                })
+            end
+        end
+
+        local enabled = true
+        local accum = 0
+        local phase = 0
+
+        local function stepFrame(currentPhase)
+            local theme = Ryn.Themes[Ryn.ActiveTheme] or {}
+            local c0 = theme.WindowBg or Color3.fromRGB(18, 20, 28)
+            local c1 = theme.TabActive or Color3.fromRGB(28, 32, 46)
+            local accentTint = c1:Lerp(theme.AccentDark or Color3.fromRGB(42, 128, 168), 0.28)
+
+            for _, item in ipairs(cells) do
+                local wave = 0.5 + 0.5 * math.sin((item.X / cols + item.Y / rows) * math.pi * 1.4 - currentPhase)
+                local dithered = math.clamp(wave + (item.Bayer - 0.375) * 0.22, 0, 1)
+                local band = math.floor(dithered * 5 + 0.5) / 5
+                if band <= 0.5 then
+                    item.Frame.BackgroundColor3 = c0:Lerp(c1, band * 2)
+                else
+                    item.Frame.BackgroundColor3 = c1:Lerp(accentTint, (band - 0.5) * 2)
+                end
+            end
+        end
+
+        stepFrame(0)
+
+        local conn = track(RunService.RenderStepped:Connect(function(dt)
+            if not enabled or not bgFrame.Parent then
+                return
+            end
+            accum += dt
+            if accum >= 0.065 then
+                phase += accum * 0.55
+                accum = 0
+                stepFrame(phase)
+            end
+        end))
+
+        return {
+            Frame = bgFrame,
+            SetEnabled = function(_, state)
+                enabled = state ~= false
+                bgFrame.Visible = enabled
+            end,
+            Destroy = function()
+                if conn then
+                    conn:Disconnect()
+                    conn = nil
+                end
+                if bgFrame and bgFrame.Parent then
+                    bgFrame:Destroy()
+                end
+            end,
+        }
+    end
+
     Internal.PIXEL_FONT = PIXEL_FONT
     Internal.MONO_FONT = MONO_FONT
     Internal.renderPixelIcon = renderPixelIcon
     Internal.createPixelBox = createPixelBox
     Internal.createPixelGradient = createPixelGradient
+    Internal.createAnimatedPixelBg = createAnimatedPixelBg
 
     return Ryn.Icons
 end
