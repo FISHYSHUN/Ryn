@@ -119,9 +119,17 @@ return function(Ryn)
     local function clearEspFor(inst)
         local rec = espObjects[inst]
         if rec then
-            safeRemoveDrawing(rec.Box)
+            if rec.Corners then
+                for _, line in ipairs(rec.Corners) do
+                    safeRemoveDrawing(line)
+                end
+            end
             safeRemoveDrawing(rec.Label)
-            if rec.GuiBox then pcall(function() rec.GuiBox:Destroy() end) end
+            if rec.GuiCorners then
+                for _, bar in ipairs(rec.GuiCorners) do
+                    pcall(function() bar:Destroy() end)
+                end
+            end
             if rec.GuiLabel then pcall(function() rec.GuiLabel:Destroy() end) end
             espObjects[inst] = nil
         end
@@ -158,36 +166,44 @@ return function(Ryn)
         if not rec then
             rec = { UsingDrawing = HAS_DRAWING }
             if HAS_DRAWING then
-                local okBox, box = pcall(Drawing.new, "Square")
+                local corners = {}
+                local okAll = true
+                for i = 1, 8 do
+                    local okL, ln = pcall(Drawing.new, "Line")
+                    if okL and ln then
+                        ln.Thickness = 1.5
+                        ln.Visible = false
+                        corners[i] = ln
+                    else
+                        okAll = false
+                        break
+                    end
+                end
                 local okTxt, txt = pcall(Drawing.new, "Text")
-                if okBox and box and okTxt and txt then
-                    box.Filled = false
-                    box.Thickness = 1.5
-                    box.Visible = false
+                if okAll and okTxt and txt then
                     txt.Center = true
                     txt.Outline = true
                     txt.Size = 13
                     txt.Visible = false
-                    rec.Box = box
+                    rec.Corners = corners
                     rec.Label = txt
                 else
-                    safeRemoveDrawing(box)
+                    for _, ln in ipairs(corners) do safeRemoveDrawing(ln) end
                     safeRemoveDrawing(txt)
                     rec.UsingDrawing = false
                 end
             end
             if not rec.UsingDrawing then
-                local f = Instance.new("Frame")
-                f.Name = "RynSH_Box"
-                f.BackgroundTransparency = 1
-                f.BorderSizePixel = 0
-                f.Visible = false
-                f.Parent = EspFolder
-                local stroke = Instance.new("UIStroke")
-                stroke.Thickness = 1.5
-                stroke.Parent = f
-                rec.GuiBox = f
-                rec.GuiStroke = stroke
+                local guiCorners = {}
+                for i = 1, 8 do
+                    local bar = Instance.new("Frame")
+                    bar.Name = "RynSH_Edge_" .. i
+                    bar.BorderSizePixel = 0
+                    bar.Visible = false
+                    bar.Parent = EspFolder
+                    guiCorners[i] = bar
+                end
+                rec.GuiCorners = guiCorners
 
                 local lbl = Instance.new("TextLabel")
                 lbl.Name = "RynSH_Tag"
@@ -206,9 +222,13 @@ return function(Ryn)
 
         local centerScreen, onScreen = cam:WorldToViewportPoint(pos)
         if centerScreen.Z <= 0 or not onScreen then
-            if rec.Box then rec.Box.Visible = false end
+            if rec.Corners then
+                for _, ln in ipairs(rec.Corners) do ln.Visible = false end
+            end
             if rec.Label then rec.Label.Visible = false end
-            if rec.GuiBox then rec.GuiBox.Visible = false end
+            if rec.GuiCorners then
+                for _, bar in ipairs(rec.GuiCorners) do bar.Visible = false end
+            end
             if rec.GuiLabel then rec.GuiLabel.Visible = false end
             return
         end
@@ -217,36 +237,68 @@ return function(Ryn)
         local botScreen = cam:WorldToViewportPoint(pos - Vector3.new(0, height3D * 0.5, 0))
         local boxH = math.clamp(math.abs(botScreen.Y - topScreen.Y), 10, 420)
         local boxW = math.clamp(boxH * (width3D / math.max(1, height3D)), 10, 320)
-        local boxX = centerScreen.X - boxW * 0.5
-        local boxY = topScreen.Y
+        local x0 = centerScreen.X - boxW * 0.5
+        local y0 = topScreen.Y
+        local x1 = x0 + boxW
+        local y1 = y0 + boxH
+        local edgeLen = math.max(4, math.min(boxW, boxH) * 0.28)
 
         local dist = math.floor((cam.CFrame.Position - pos).Magnitude + 0.5)
         local fullText = labelText and string.format("%s [%dm]", labelText, dist) or string.format("[%dm]", dist)
 
         if rec.UsingDrawing then
-            rec.Box.Position = Vector2.new(boxX, boxY)
-            rec.Box.Size = Vector2.new(boxW, boxH)
-            rec.Box.Color = color
-            rec.Box.Visible = true
+            local c = rec.Corners
+            -- Top-Left
+            c[1].From = Vector2.new(x0, y0); c[1].To = Vector2.new(x0 + edgeLen, y0)
+            c[2].From = Vector2.new(x0, y0); c[2].To = Vector2.new(x0, y0 + edgeLen)
+            -- Top-Right
+            c[3].From = Vector2.new(x1, y0); c[3].To = Vector2.new(x1 - edgeLen, y0)
+            c[4].From = Vector2.new(x1, y0); c[4].To = Vector2.new(x1, y0 + edgeLen)
+            -- Bottom-Left
+            c[5].From = Vector2.new(x0, y1); c[5].To = Vector2.new(x0 + edgeLen, y1)
+            c[6].From = Vector2.new(x0, y1); c[6].To = Vector2.new(x0, y1 - edgeLen)
+            -- Bottom-Right
+            c[7].From = Vector2.new(x1, y1); c[7].To = Vector2.new(x1 - edgeLen, y1)
+            c[8].From = Vector2.new(x1, y1); c[8].To = Vector2.new(x1, y1 - edgeLen)
+
+            for i = 1, 8 do
+                c[i].Color = color
+                c[i].Visible = true
+            end
 
             if labelText then
                 rec.Label.Text = fullText
                 rec.Label.Color = color
-                rec.Label.Position = Vector2.new(centerScreen.X, boxY - 15)
+                rec.Label.Position = Vector2.new(centerScreen.X, y0 - 15)
                 rec.Label.Visible = true
             else
                 rec.Label.Visible = false
             end
         else
-            rec.GuiBox.Position = UDim2.fromOffset(boxX, boxY)
-            rec.GuiBox.Size = UDim2.fromOffset(boxW, boxH)
-            rec.GuiStroke.Color = color
-            rec.GuiBox.Visible = true
+            local gc = rec.GuiCorners
+            local t = 2
+            local specs = {
+                { x0, y0, edgeLen, t },
+                { x0, y0, t, edgeLen },
+                { x1 - edgeLen, y0, edgeLen, t },
+                { x1 - t, y0, t, edgeLen },
+                { x0, y1 - t, edgeLen, t },
+                { x0, y1 - edgeLen, t, edgeLen },
+                { x1 - edgeLen, y1 - t, edgeLen, t },
+                { x1 - t, y1 - edgeLen, t, edgeLen },
+            }
+            for i = 1, 8 do
+                local s = specs[i]
+                gc[i].Position = UDim2.fromOffset(s[1], s[2])
+                gc[i].Size = UDim2.fromOffset(s[3], s[4])
+                gc[i].BackgroundColor3 = color
+                gc[i].Visible = true
+            end
 
             if labelText then
                 rec.GuiLabel.Text = fullText
                 rec.GuiLabel.TextColor3 = color
-                rec.GuiLabel.Position = UDim2.fromOffset(centerScreen.X, boxY - 2)
+                rec.GuiLabel.Position = UDim2.fromOffset(centerScreen.X, y0 - 2)
                 rec.GuiLabel.Visible = true
             else
                 rec.GuiLabel.Visible = false
