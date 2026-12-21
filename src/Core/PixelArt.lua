@@ -302,6 +302,254 @@ return function(Ryn)
         return container
     end
 
+    Ryn.AnimatedIcons = {
+        Terminal = {
+            Ryn.Icons.Terminal,
+            {
+                "########",
+                "#......#",
+                "#.#....#",
+                "#..#...#",
+                "#.#....#",
+                "#......#",
+                "#......#",
+                "########",
+            },
+        },
+        Home = {
+            Ryn.Icons.Home,
+            {
+                "...##...",
+                "..####..",
+                ".######.",
+                "########",
+                ".######.",
+                ".######.",
+                ".##..##.",
+                ".######.",
+            },
+        },
+        Combat = {
+            Ryn.Icons.Combat,
+            {
+                ".....###",
+                "....###.",
+                "...###..",
+                ".#.###..",
+                "..###...",
+                ".###.#..",
+                "###.....",
+                "##......",
+            },
+        },
+        Visuals = {
+            Ryn.Icons.Visuals,
+            {
+                "........",
+                "..####..",
+                ".#....#.",
+                "#......#",
+                "#..##..#",
+                ".#....#.",
+                "..####..",
+                "........",
+            },
+        },
+        Player = {
+            Ryn.Icons.Player,
+            {
+                "..####..",
+                "..####..",
+                "..####..",
+                "...##...",
+                ".######.",
+                "#..##..#",
+                ".#....#.",
+                ".##..##.",
+            },
+        },
+        Settings = {
+            Ryn.Icons.Settings,
+            {
+                ".#....#.",
+                ".######.",
+                "##.##.##",
+                ".#....#.",
+                ".#....#.",
+                "##.##.##",
+                ".######.",
+                ".#....#.",
+            },
+        },
+        Shield = {
+            Ryn.Icons.Shield,
+            {
+                ".######.",
+                "########",
+                "########",
+                "##.##.##",
+                ".######.",
+                "..####..",
+                "...##...",
+                "........",
+            },
+        },
+        Crosshair = {
+            Ryn.Icons.Crosshair,
+            {
+                "...##...",
+                ".#....#.",
+                ".#.##.#.",
+                "##....##",
+                "##....##",
+                ".#.##.#.",
+                ".#....#.",
+                "...##...",
+            },
+        },
+    }
+
+    local animSpriteListeners = {}
+    local animSpriteAccum = 0
+    local animSpriteConn = nil
+
+    local function ensureAnimSpriteLoop()
+        if animSpriteConn then return end
+        animSpriteConn = track(RunService.Heartbeat:Connect(function(dt)
+            animSpriteAccum += dt
+            if animSpriteAccum < 0.25 then
+                return
+            end
+            animSpriteAccum = 0
+            local now = os.clock()
+            for i = #animSpriteListeners, 1, -1 do
+                local item = animSpriteListeners[i]
+                if not item.Container or not item.Container.Parent then
+                    table.remove(animSpriteListeners, i)
+                elseif not item.Paused and (now - item.LastTick) >= item.Interval then
+                    item.LastTick = now
+                    item.FrameIdx = (item.FrameIdx % #item.Frames) + 1
+                    item.ApplyFrame(item.FrameIdx)
+                end
+            end
+        end))
+    end
+
+    local function renderAnimatedPixelIcon(parent, iconName, pixelSize, colorKeyOrColor, fps)
+        local frames = type(iconName) == "table" and iconName or Ryn.AnimatedIcons[iconName]
+        if not frames or #frames <= 1 then
+            local static = renderPixelIcon(parent, iconName, pixelSize, colorKeyOrColor)
+            return {
+                Container = static,
+                SetPaused = function() end,
+                SetColor = function(_, colKey)
+                    for _, cell in ipairs(static:GetChildren()) do
+                        if cell:IsA("Frame") then
+                            if typeof(colKey) == "Color3" then
+                                cell.BackgroundColor3 = colKey
+                            else
+                                bindTheme(cell, { BackgroundColor3 = colKey or "Text" })
+                            end
+                        end
+                    end
+                end,
+                Destroy = function() static:Destroy() end,
+            }
+        end
+
+        local rows = #frames[1]
+        local cols = #frames[1][1]
+        local px = pixelSize or 2
+        local container = create("Frame", {
+            Name = "AnimPixelIcon",
+            BackgroundTransparency = 1,
+            Size = UDim2.fromOffset(cols * px, rows * px),
+        }, parent)
+
+        local cells = {}
+        for y = 1, rows do
+            cells[y] = {}
+            for x = 1, cols do
+                local used = false
+                for _, grid in ipairs(frames) do
+                    if string.sub(grid[y], x, x) == "#" then
+                        used = true
+                        break
+                    end
+                end
+                if used then
+                    local cell = create("Frame", {
+                        BorderSizePixel = 0,
+                        Position = UDim2.fromOffset((x - 1) * px, (y - 1) * px),
+                        Size = UDim2.fromOffset(px, px),
+                        Visible = false,
+                    }, container)
+                    if typeof(colorKeyOrColor) == "Color3" then
+                        cell.BackgroundColor3 = colorKeyOrColor
+                    else
+                        bindTheme(cell, { BackgroundColor3 = colorKeyOrColor or "Text" })
+                    end
+                    cells[y][x] = cell
+                end
+            end
+        end
+
+        local function applyFrame(idx)
+            local grid = frames[idx]
+            for y = 1, rows do
+                local line = grid[y]
+                local rowCells = cells[y]
+                for x = 1, cols do
+                    local cell = rowCells[x]
+                    if cell then
+                        cell.Visible = (string.sub(line, x, x) == "#")
+                    end
+                end
+            end
+        end
+
+        applyFrame(1)
+        local entry = {
+            Container = container,
+            Frames = frames,
+            FrameIdx = 1,
+            Interval = 1 / math.max(1, fps or 3),
+            LastTick = os.clock(),
+            Paused = false,
+            ApplyFrame = applyFrame,
+        }
+        table.insert(animSpriteListeners, entry)
+        ensureAnimSpriteLoop()
+
+        return {
+            Container = container,
+            SetPaused = function(_, paused)
+                entry.Paused = paused == true
+                if entry.Paused then
+                    entry.FrameIdx = 1
+                    applyFrame(1)
+                end
+            end,
+            SetColor = function(_, colKey)
+                for y = 1, rows do
+                    for x = 1, cols do
+                        local cell = cells[y][x]
+                        if cell then
+                            if typeof(colKey) == "Color3" then
+                                cell.BackgroundColor3 = colKey
+                            else
+                                bindTheme(cell, { BackgroundColor3 = colKey or "Text" })
+                            end
+                        end
+                    end
+                end
+            end,
+            Destroy = function()
+                container:Destroy()
+            end,
+        }
+    end
+
     -- Helper to construct crisp double-bevel pixel frames (0px corner radius)
     local function createPixelBox(parent, props, outerKey, innerKey, bgKey)
         local visible = true
@@ -609,7 +857,32 @@ return function(Ryn)
                     ZIndex = zIndex,
                 }, bgContainer)
 
+                local moteLayer = create("Frame", {
+                    Name = "CaveMotes",
+                    BackgroundTransparency = 1,
+                    Size = UDim2.fromScale(1, 1),
+                    ZIndex = zIndex + 1,
+                }, bgContainer)
+
+                local motes = {}
+                for i = 1, 8 do
+                    local m = create("Frame", {
+                        BorderSizePixel = 0,
+                        BackgroundColor3 = Color3.fromRGB(242, 245, 255),
+                        Size = UDim2.fromOffset(2, 2),
+                        ZIndex = zIndex + 1,
+                    }, moteLayer)
+                    motes[i] = {
+                        Frame = m,
+                        X = 0.25 + (i / 9) * 0.5,
+                        Y = 0.55 + ((i * 3) % 7) * 0.06,
+                        Speed = 0.045 + (i % 3) * 0.018,
+                        Phase = i * 1.1,
+                    }
+                end
+
                 local timeAcc = 0
+                local moteAccum = 0
                 local lastIdx = 1
                 local cycleSec = 5.0 -- slow up and down glow wave
 
@@ -618,11 +891,26 @@ return function(Ryn)
                         return
                     end
                     timeAcc += dt
+                    moteAccum += dt
                     local wave = 0.5 - 0.5 * math.cos(timeAcc * (2 * math.pi / cycleSec))
                     local idx = math.clamp(math.floor(wave * (FRAME_COUNT - 1) + 0.5) + 1, 1, FRAME_COUNT)
                     if idx ~= lastIdx then
                         lastIdx = idx
                         caveLabel.ImageContent = frameContents[idx]
+                    end
+                    if moteAccum >= 0.1 then
+                        local stepDt = moteAccum
+                        moteAccum = 0
+                        for _, mt in ipairs(motes) do
+                            mt.Y -= mt.Speed * stepDt
+                            if mt.Y < 0.2 then
+                                mt.Y = 0.96
+                                mt.X = 0.3 + ((mt.X * 1.7 + 0.13) % 0.4)
+                            end
+                            local swayX = mt.X + math.sin(timeAcc * 1.4 + mt.Phase) * 0.025
+                            mt.Frame.Position = UDim2.fromScale(swayX, mt.Y)
+                            mt.Frame.BackgroundTransparency = math.clamp(baseAlpha + 0.25 + (1 - mt.Y) * 0.45, 0, 1)
+                        end
                     end
                 end))
 
@@ -722,6 +1010,7 @@ return function(Ryn)
     Internal.PIXEL_FONT = PIXEL_FONT
     Internal.MONO_FONT = MONO_FONT
     Internal.renderPixelIcon = renderPixelIcon
+    Internal.renderAnimatedPixelIcon = renderAnimatedPixelIcon
     Internal.createPixelBox = createPixelBox
     Internal.createPixelGradient = createPixelGradient
     Internal.createAnimatedPixelBg = createAnimatedPixelBg

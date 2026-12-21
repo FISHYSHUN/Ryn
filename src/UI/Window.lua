@@ -2391,7 +2391,13 @@ return function(Ryn)
                 Size = UDim2.fromOffset(16, 16),
                 ZIndex = 14,
             }, tabBtn)
-            renderPixelIcon(tabIconWrap, iconName, 2, "TextMuted")
+            local tabAnimIcon = nil
+            if Internal.renderAnimatedPixelIcon then
+                tabAnimIcon = Internal.renderAnimatedPixelIcon(tabIconWrap, iconName, 2, "TextMuted", 3)
+                tabAnimIcon:SetPaused(true)
+            else
+                renderPixelIcon(tabIconWrap, iconName, 2, "TextMuted")
+            end
 
             -- Subtle badge pip dot on icon-only rail
             local badgePip = create("Frame", {
@@ -2465,6 +2471,10 @@ return function(Ryn)
                 tabLeftAccent.Visible = active
                 if tabGrad then
                     tabGrad.Enabled = active
+                end
+                if tabAnimIcon then
+                    tabAnimIcon:SetPaused(not active)
+                    tabAnimIcon:SetColor(active and "Accent" or "TextMuted")
                 end
                 bindTheme(tabBtn, { BackgroundColor3 = active and "TabActive" or "TabInactive" })
                 if active then

@@ -48,7 +48,11 @@ return function(Ryn)
             Size = UDim2.fromOffset(16, 16),
             ZIndex = 81,
         }, body)
-        renderPixelIcon(iconBox, "Terminal", 2, "Accent")
+        if Internal.renderAnimatedPixelIcon then
+            Internal.renderAnimatedPixelIcon(iconBox, "Terminal", 2, "Accent", 2)
+        else
+            renderPixelIcon(iconBox, "Terminal", 2, "Accent")
+        end
 
         local label = create("TextLabel", {
             BackgroundTransparency = 1,
