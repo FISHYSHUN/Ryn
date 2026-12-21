@@ -85,10 +85,19 @@ return function(Ryn)
             end
         end
 
-        for _, desc in ipairs(workspace:GetDescendants()) do
-            local n = desc.Name
-            if n == "RynSH_HL" or n == "RynSH_BB" or n == "RynTargetHighlight" or n == "RynDesyncGhost" or string.sub(n, 1, 7) == "RynCham" then
-                pcall(function() desc:Destroy() end)
+        for _, child in ipairs(workspace:GetChildren()) do
+            local n = child.Name
+            if n == "RynTargetHighlight" or n == "RynDesyncGhost" or string.sub(n, 1, 7) == "RynCham" then
+                pcall(function() child:Destroy() end)
+            end
+        end
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr.Character then
+                for _, c in ipairs(plr.Character:GetChildren()) do
+                    if c.Name == "RynSH_HL" or c.Name == "RynSH_BB" or string.sub(c.Name, 1, 7) == "RynCham" then
+                        pcall(function() c:Destroy() end)
+                    end
+                end
             end
         end
     end

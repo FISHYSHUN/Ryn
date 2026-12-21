@@ -55,6 +55,8 @@ return function(Ryn)
     local trapBackups = {}
     local killPartBackups = {}
     local promptBackups = {}
+    local cachedPrompts = {}
+    local cachedSimonLabels = {}
     local lastSimonText = ""
 
     local function safeRemove(obj)
@@ -429,12 +431,14 @@ return function(Ryn)
                         ensureCornerEsp(cellInst, Config.SafeColor, "[SAFE: CELL " .. tostring(cellNum) .. "]", cam)
                     end
                 end
-                for _, d in ipairs(workspace:GetDescendants()) do
-                    if d:IsA("ProximityPrompt") and d.Enabled and d.Parent then
-                        local low = string.lower((d.ActionText or "") .. " " .. (d.ObjectText or "") .. " " .. d.Parent.Name)
+                for prompt in pairs(cachedPrompts) do
+                    if not prompt.Parent then
+                        cachedPrompts[prompt] = nil
+                    elseif prompt.Enabled then
+                        local low = string.lower((prompt.ActionText or "") .. " " .. (prompt.ObjectText or "") .. " " .. prompt.Parent.Name)
                         if low:find("heal") or low:find("medkit") or low:find("bandage") or low:find("food") or low:find("bed") or low:find("safe") then
-                            activeSet[d.Parent] = true
-                            ensureCornerEsp(d.Parent, Config.SafeColor, "[LIVE: " .. (d.ObjectText ~= "" and d.ObjectText or d.Parent.Name) .. "]", cam)
+                            activeSet[prompt.Parent] = true
+                            ensureCornerEsp(prompt.Parent, Config.SafeColor, "[LIVE: " .. (prompt.ObjectText ~= "" and prompt.ObjectText or prompt.Parent.Name) .. "]", cam)
                         end
                     end
                 end
@@ -470,29 +474,33 @@ return function(Ryn)
             clearAllEsp()
         end
 
-        -- Simon Says command monitor
+        -- Simon Says command monitor (uses cached announcement labels, zero GetDescendants per frame)
         local now = os.clock()
-        if Config.SimonAlert and (now - lastSimonCheck) >= 0.35 then
+        if Config.SimonAlert and (now - lastSimonCheck) >= 0.4 then
             lastSimonCheck = now
-            local pg = LocalPlayer and LocalPlayer:FindFirstChild("PlayerGui")
-            if pg then
-                for _, d in ipairs(pg:GetDescendants()) do
-                    if d:IsA("TextLabel") and d.Visible and #d.Text > 4 then
-                        local low = string.lower(d.Text)
-                        if (low:find("simon") or low:find("order") or low:find("do not") or low:find("don't"))
-                            and d.Text ~= lastSimonText
-                            and (d.Parent and d.Parent.Name:lower():find("announce") or d.Name:lower():find("announce") or d.Name:lower():find("simon"))
-                        then
-                            lastSimonText = d.Text
-                            local isSimon = low:find("simon says") ~= nil
-                            Ryn:Notify({
-                                Title = isSimon and "SIMON SAYS (OBEY)" or "TRAP ORDER (IGNORE)",
-                                Content = d.Text,
-                                Type = isSimon and "Success" or "Warning",
-                                Duration = 4,
-                            })
-                            break
+            if #cachedSimonLabels == 0 then
+                local pg = LocalPlayer and LocalPlayer:FindFirstChild("PlayerGui")
+                if pg then
+                    for _, d in ipairs(pg:GetDescendants()) do
+                        if d:IsA("TextLabel") and (d.Name:lower():find("announce") or d.Name:lower():find("simon") or (d.Parent and d.Parent.Name:lower():find("announce"))) then
+                            table.insert(cachedSimonLabels, d)
                         end
+                    end
+                end
+            end
+            for _, d in ipairs(cachedSimonLabels) do
+                if d.Parent and d.Visible and #d.Text > 4 and d.Text ~= lastSimonText then
+                    local low = string.lower(d.Text)
+                    if low:find("simon") or low:find("order") or low:find("do not") or low:find("don't") then
+                        lastSimonText = d.Text
+                        local isSimon = low:find("simon says") ~= nil
+                        Ryn:Notify({
+                            Title = isSimon and "SIMON SAYS (OBEY)" or "TRAP ORDER (IGNORE)",
+                            Content = d.Text,
+                            Type = isSimon and "Success" or "Warning",
+                            Duration = 4,
+                        })
+                        break
                     end
                 end
             end
@@ -535,6 +543,11 @@ return function(Ryn)
     end
 
     function DeathOrder:Start()
+        for _, d in ipairs(workspace:GetDescendants()) do
+            if d:IsA("ProximityPrompt") then
+                cachedPrompts[d] = true
+            end
+        end
         trackLocal(RunService.RenderStepped:Connect(onRenderStep))
         trackLocal(workspace.ChildAdded:Connect(function(child)
             if Config.AntiBearTrap and child:IsA("Model") and child.Name:find("BearTrap_") then
@@ -542,8 +555,11 @@ return function(Ryn)
             end
         end))
         trackLocal(workspace.DescendantAdded:Connect(function(desc)
-            if Config.InstantInteract and desc:IsA("ProximityPrompt") then
-                applyPrompt(desc)
+            if desc:IsA("ProximityPrompt") then
+                cachedPrompts[desc] = true
+                if Config.InstantInteract then
+                    applyPrompt(desc)
+                end
             end
         end))
         return self

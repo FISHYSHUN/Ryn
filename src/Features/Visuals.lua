@@ -873,12 +873,26 @@ return function(Ryn)
         end
     end
 
+    local wasAnyEsp = false
     trackLocal(RunService.RenderStepped:Connect(function()
         if Ryn._Unloaded then
             Visuals:Destroy()
             return
         end
-        applyWorldAndCamera()
+        if State.Fullbright or State.WorldAmbience or State.NoFog or State.CameraFOVEnabled then
+            applyWorldAndCamera()
+        end
+        local anyEsp = State.BoxESP or State.NameTags or State.HealthBar or State.Tracers or State.LookRay or State.Skeleton or State.Chams or State.OutOfFOVArrows
+        if not anyEsp then
+            if wasAnyEsp then
+                wasAnyEsp = false
+                for _, entry in pairs(PlayerEntries) do
+                    hideEntry(entry)
+                end
+            end
+            return
+        end
+        wasAnyEsp = true
         local cam = workspace.CurrentCamera
         if not cam then return end
         local viewport = cam.ViewportSize
