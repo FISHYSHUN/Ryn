@@ -783,6 +783,76 @@ UtilRight:AddButton({
     end,
 })
 
+local UtilMisc = UtilityTab:AddSection({ Name = "Tool & Player Misc", Side = "Right" })
+UtilMisc:AddToggle({
+    Name = "Tool Reach",
+    Flag = "UtilToolReach",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("ToolReach", v) end,
+})
+UtilMisc:AddSlider({
+    Name = "Reach Size",
+    Flag = "UtilToolReachSize",
+    Min = 2,
+    Max = 20,
+    Increment = 1,
+    Default = 8,
+    Callback = function(v) Ryn.Utility:Set("ToolReachSize", v) end,
+})
+UtilMisc:AddToggle({
+    Name = "Auto-Use Tool",
+    Flag = "UtilAutoUseTool",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("AutoUseTool", v) end,
+})
+UtilMisc:AddSlider({
+    Name = "Auto-Use Delay",
+    Flag = "UtilAutoUseDelay",
+    Min = 20,
+    Max = 500,
+    Increment = 10,
+    Suffix = "ms",
+    Default = 100,
+    Callback = function(v) Ryn.Utility:Set("AutoUseDelayMs", v) end,
+})
+UtilMisc:AddToggle({
+    Name = "Auto-Equip Tool",
+    Flag = "UtilAutoEquipTool",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("AutoEquipTool", v) end,
+})
+UtilMisc:AddToggle({
+    Name = "Anti-Sit",
+    Flag = "UtilAntiSit",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("AntiSit", v) end,
+})
+UtilMisc:AddToggle({
+    Name = "Walk Fling",
+    Flag = "UtilWalkFling",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("WalkFling", v) end,
+})
+UtilMisc:AddToggle({
+    Name = "Follow Selected Player",
+    Flag = "UtilFollowPlayer",
+    Default = false,
+    Callback = function(v)
+        Ryn.Utility:Set("FollowTargetName", Ryn.Flags.UtilTargetName or "")
+        Ryn.Utility:Set("FollowPlayer", v)
+    end,
+})
+UtilMisc:AddSlider({
+    Name = "Follow Distance",
+    Flag = "UtilFollowDist",
+    Min = 2,
+    Max = 20,
+    Increment = 1,
+    Suffix = "st",
+    Default = 5,
+    Callback = function(v) Ryn.Utility:Set("FollowDistance", v) end,
+})
+
 if Ryn.Arsenal then
     -- ============================================================================
     -- TAB 6: ARSENAL (Game-Specific Mods — loaded only in Arsenal)
@@ -1137,11 +1207,43 @@ if Ryn.SpinAndHide then
         end,
     })
     SpinWorld:AddToggle({
+        Name = "Anti-Blind",
+        Flag = "SpinAntiBlind",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("AntiBlind", v)
+        end,
+    })
+    SpinWorld:AddToggle({
         Name = "Auto-Grab Floor Gun",
         Flag = "SpinAutoGrabGun",
         Default = false,
         Callback = function(v)
             Ryn.SpinAndHide:Set("AutoGrabFloorGun", v)
+        end,
+    })
+    SpinWorld:AddToggle({
+        Name = "Auto Doors",
+        Flag = "SpinAutoDoors",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("AutoDoors", v)
+        end,
+    })
+    SpinWorld:AddToggle({
+        Name = "Auto Revive",
+        Flag = "SpinAutoRevive",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("AutoRevive", v)
+        end,
+    })
+    SpinWorld:AddToggle({
+        Name = "Auto Medkit",
+        Flag = "SpinAutoMedkit",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("AutoMedkit", v)
         end,
     })
     SpinWorld:AddButton({
@@ -1154,6 +1256,18 @@ if Ryn.SpinAndHide then
         Name = "TP Nearest Medkit",
         Callback = function()
             Ryn.SpinAndHide:TeleportNearestMedkit()
+        end,
+    })
+    SpinWorld:AddButton({
+        Name = "TP to Shooter",
+        Callback = function()
+            Ryn.SpinAndHide:TeleportToShooter()
+        end,
+    })
+    SpinWorld:AddButton({
+        Name = "TP to Survivor",
+        Callback = function()
+            Ryn.SpinAndHide:TeleportToSurvivor()
         end,
     })
 

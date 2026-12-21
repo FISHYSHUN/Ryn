@@ -14,6 +14,16 @@ return function(Ryn)
     local Lighting = Services.getService("Lighting")
     local LocalPlayer = Services.LocalPlayer
     local track = Ryn._Internal.track
+    local RootGui = Ryn._Internal.RootGui
+
+    local HAS_DRAWING = (typeof(Drawing) == "table" and typeof(Drawing.new) == "function")
+        or typeof(Drawing) == "function"
+
+    local EspFolder = Instance.new("Folder")
+    EspFolder.Name = "RynSpinAndHide2DESP"
+    if RootGui then
+        EspFolder.Parent = RootGui
+    end
 
     local SpinAndHide = {}
     local connections = {}
@@ -41,6 +51,11 @@ return function(Ryn)
         SprintSpeedBoost = false,
         SprintSpeed = 28,
         AutoGrabFloorGun = false,
+        AutoDoors = false,
+        AutoRevive = false,
+        AutoMedkit = false,
+        AutoMedkitHP = 70,
+        AntiBlind = false,
         ShooterColor = Color3.fromRGB(255, 78, 96),
         SurvivorColor = Color3.fromRGB(92, 230, 145),
         FloorGunColor = Color3.fromRGB(255, 205, 85),
@@ -58,6 +73,7 @@ return function(Ryn)
     local lobbyBackups = {} -- [key] = origVal
     local lightingBackup = nil
     local recoilScaleBackup = nil
+    local hiddenBlindFrames = {} -- [GuiObject] = origVisible
 
     local cachedConfigMod = nil
     local cachedGunFeel = nil
@@ -89,11 +105,24 @@ return function(Ryn)
         return cachedGunFeel
     end
 
+    local function safeRemoveDrawing(obj)
+        if not obj then return end
+        pcall(function()
+            if typeof(obj.Remove) == "function" then
+                obj:Remove()
+            elseif typeof(obj.Destroy) == "function" then
+                obj:Destroy()
+            end
+        end)
+    end
+
     local function clearEspFor(inst)
         local rec = espObjects[inst]
         if rec then
-            if rec.Highlight then pcall(function() rec.Highlight:Destroy() end) end
-            if rec.Billboard then pcall(function() rec.Billboard:Destroy() end) end
+            safeRemoveDrawing(rec.Box)
+            safeRemoveDrawing(rec.Label)
+            if rec.GuiBox then pcall(function() rec.GuiBox:Destroy() end) end
+            if rec.GuiLabel then pcall(function() rec.GuiLabel:Destroy() end) end
             espObjects[inst] = nil
         end
     end
@@ -104,57 +133,124 @@ return function(Ryn)
         end
     end
 
-    local function ensureEsp(target, color, labelText)
-        if not target or not target.Parent then return end
+    local function getTargetBounds(target)
+        if target:IsA("Model") then
+            local ok, cf, size = pcall(function() return target:GetBoundingBox() end)
+            if ok and cf and size then
+                return cf.Position, math.max(1.5, size.Y), math.max(1.5, math.max(size.X, size.Z))
+            end
+            local p = target.PrimaryPart or target:FindFirstChildWhichIsA("BasePart", true)
+            if p then
+                return p.Position, math.max(2, p.Size.Y), math.max(2, p.Size.X)
+            end
+        elseif target:IsA("BasePart") then
+            return target.Position, math.max(1.5, target.Size.Y), math.max(1.5, target.Size.X)
+        end
+        return nil, nil, nil
+    end
+
+    local function ensureEsp(target, color, labelText, cam)
+        if not target or not target.Parent or not cam then return end
+        local pos, height3D, width3D = getTargetBounds(target)
+        if not pos then return end
+
         local rec = espObjects[target]
         if not rec then
-            rec = {}
+            rec = { UsingDrawing = HAS_DRAWING }
+            if HAS_DRAWING then
+                local okBox, box = pcall(Drawing.new, "Square")
+                local okTxt, txt = pcall(Drawing.new, "Text")
+                if okBox and box and okTxt and txt then
+                    box.Filled = false
+                    box.Thickness = 1.5
+                    box.Visible = false
+                    txt.Center = true
+                    txt.Outline = true
+                    txt.Size = 13
+                    txt.Visible = false
+                    rec.Box = box
+                    rec.Label = txt
+                else
+                    safeRemoveDrawing(box)
+                    safeRemoveDrawing(txt)
+                    rec.UsingDrawing = false
+                end
+            end
+            if not rec.UsingDrawing then
+                local f = Instance.new("Frame")
+                f.Name = "RynSH_Box"
+                f.BackgroundTransparency = 1
+                f.BorderSizePixel = 0
+                f.Visible = false
+                f.Parent = EspFolder
+                local stroke = Instance.new("UIStroke")
+                stroke.Thickness = 1.5
+                stroke.Parent = f
+                rec.GuiBox = f
+                rec.GuiStroke = stroke
+
+                local lbl = Instance.new("TextLabel")
+                lbl.Name = "RynSH_Tag"
+                lbl.BackgroundTransparency = 1
+                lbl.Font = Enum.Font.Code
+                lbl.TextSize = 12
+                lbl.TextStrokeTransparency = 0.2
+                lbl.Size = UDim2.fromOffset(180, 18)
+                lbl.AnchorPoint = Vector2.new(0.5, 1)
+                lbl.Visible = false
+                lbl.Parent = EspFolder
+                rec.GuiLabel = lbl
+            end
             espObjects[target] = rec
         end
 
-        if not rec.Highlight or not rec.Highlight.Parent then
-            local hl = Instance.new("Highlight")
-            hl.Name = "RynSH_HL"
-            hl.FillTransparency = 0.72
-            hl.OutlineTransparency = 0.1
-            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            hl.Adornee = target
-            hl.Parent = target
-            rec.Highlight = hl
+        local centerScreen, onScreen = cam:WorldToViewportPoint(pos)
+        if centerScreen.Z <= 0 or not onScreen then
+            if rec.Box then rec.Box.Visible = false end
+            if rec.Label then rec.Label.Visible = false end
+            if rec.GuiBox then rec.GuiBox.Visible = false end
+            if rec.GuiLabel then rec.GuiLabel.Visible = false end
+            return
         end
-        rec.Highlight.FillColor = color
-        rec.Highlight.OutlineColor = color
 
-        local adornee = target:IsA("Model") and (target.PrimaryPart or target:FindFirstChildWhichIsA("BasePart")) or target
-        if labelText and adornee and adornee:IsA("BasePart") then
-            if not rec.Billboard or not rec.Billboard.Parent then
-                local bb = Instance.new("BillboardGui")
-                bb.Name = "RynSH_BB"
-                bb.AlwaysOnTop = true
-                bb.Size = UDim2.fromOffset(140, 22)
-                bb.StudsOffset = Vector3.new(0, 2.5, 0)
-                bb.Adornee = adornee
-                bb.Parent = adornee
+        local topScreen = cam:WorldToViewportPoint(pos + Vector3.new(0, height3D * 0.5, 0))
+        local botScreen = cam:WorldToViewportPoint(pos - Vector3.new(0, height3D * 0.5, 0))
+        local boxH = math.clamp(math.abs(botScreen.Y - topScreen.Y), 10, 420)
+        local boxW = math.clamp(boxH * (width3D / math.max(1, height3D)), 10, 320)
+        local boxX = centerScreen.X - boxW * 0.5
+        local boxY = topScreen.Y
 
-                local lbl = Instance.new("TextLabel")
-                lbl.Name = "Tag"
-                lbl.BackgroundTransparency = 1
-                lbl.Size = UDim2.fromScale(1, 1)
-                lbl.Font = Enum.Font.Code
-                lbl.TextSize = 12
-                lbl.TextStrokeTransparency = 0.15
-                lbl.Parent = bb
+        local dist = math.floor((cam.CFrame.Position - pos).Magnitude + 0.5)
+        local fullText = labelText and string.format("%s [%dm]", labelText, dist) or string.format("[%dm]", dist)
 
-                rec.Billboard = bb
+        if rec.UsingDrawing then
+            rec.Box.Position = Vector2.new(boxX, boxY)
+            rec.Box.Size = Vector2.new(boxW, boxH)
+            rec.Box.Color = color
+            rec.Box.Visible = true
+
+            if labelText then
+                rec.Label.Text = fullText
+                rec.Label.Color = color
+                rec.Label.Position = Vector2.new(centerScreen.X, boxY - 15)
+                rec.Label.Visible = true
+            else
+                rec.Label.Visible = false
             end
-            local tag = rec.Billboard:FindFirstChild("Tag")
-            if tag then
-                tag.Text = labelText
-                tag.TextColor3 = color
+        else
+            rec.GuiBox.Position = UDim2.fromOffset(boxX, boxY)
+            rec.GuiBox.Size = UDim2.fromOffset(boxW, boxH)
+            rec.GuiStroke.Color = color
+            rec.GuiBox.Visible = true
+
+            if labelText then
+                rec.GuiLabel.Text = fullText
+                rec.GuiLabel.TextColor3 = color
+                rec.GuiLabel.Position = UDim2.fromOffset(centerScreen.X, boxY - 2)
+                rec.GuiLabel.Visible = true
+            else
+                rec.GuiLabel.Visible = false
             end
-        elseif rec.Billboard then
-            pcall(function() rec.Billboard:Destroy() end)
-            rec.Billboard = nil
         end
     end
 
@@ -398,6 +494,66 @@ return function(Ryn)
         return false
     end
 
+    function SpinAndHide:TeleportToShooter()
+        local char = LocalPlayer and LocalPlayer.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not root then return false end
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character then
+                local isShooter = getPlayerRoleInfo(p)
+                if isShooter then
+                    local tRoot = p.Character:FindFirstChild("HumanoidRootPart") or p.Character.PrimaryPart
+                    if tRoot then
+                        root.CFrame = tRoot.CFrame * CFrame.new(0, 0, 4)
+                        root.AssemblyLinearVelocity = Vector3.zero
+                        return true
+                    end
+                end
+            end
+        end
+        return false
+    end
+
+    function SpinAndHide:TeleportToSurvivor()
+        local char = LocalPlayer and LocalPlayer.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not root then return false end
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character and not p.Character:GetAttribute("InLobby") then
+                local isShooter = getPlayerRoleInfo(p)
+                local hum = p.Character:FindFirstChildOfClass("Humanoid")
+                local tRoot = p.Character:FindFirstChild("HumanoidRootPart") or p.Character.PrimaryPart
+                if not isShooter and hum and hum.Health > 0 and tRoot then
+                    root.CFrame = tRoot.CFrame * CFrame.new(0, 0, 4)
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    local function restoreBlindFrames()
+        for frame, origVis in pairs(hiddenBlindFrames) do
+            if frame and frame.Parent then
+                pcall(function() frame.Visible = origVis end)
+            end
+        end
+        table.clear(hiddenBlindFrames)
+    end
+
+    local function firePromptsInRange(container, maxRange, rootPos)
+        if not container or typeof(fireproximityprompt) ~= "function" then return end
+        for _, desc in ipairs(container:GetDescendants()) do
+            if desc:IsA("ProximityPrompt") and desc.Enabled then
+                local part = desc.Parent and (desc.Parent:IsA("BasePart") and desc.Parent or desc.Parent:FindFirstChildWhichIsA("BasePart", true))
+                if part and (rootPos - part.Position).Magnitude <= maxRange then
+                    pcall(fireproximityprompt, desc)
+                end
+            end
+        end
+    end
+
     local lastUpdate = 0
     local function onHeartbeat()
         local now = os.clock()
@@ -431,6 +587,61 @@ return function(Ryn)
             end
         end
 
+        -- AntiBlind
+        if Config.AntiBlind then
+            local pGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            if pGui then
+                for _, gui in ipairs(pGui:GetChildren()) do
+                    if gui:IsA("ScreenGui") then
+                        local gName = string.lower(gui.Name)
+                        if string.find(gName, "blind", 1, true) or string.find(gName, "eyes", 1, true) or string.find(gName, "blackout", 1, true) then
+                            for _, child in ipairs(gui:GetDescendants()) do
+                                if child:IsA("Frame") and child.Visible and child.AbsoluteSize.X >= 300 and child.AbsoluteSize.Y >= 300 then
+                                    if hiddenBlindFrames[child] == nil then
+                                        hiddenBlindFrames[child] = child.Visible
+                                    end
+                                    child.Visible = false
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        elseif next(hiddenBlindFrames) ~= nil then
+            restoreBlindFrames()
+        end
+
+        -- AutoDoors / AutoRevive / AutoMedkit
+        local myChar = LocalPlayer and LocalPlayer.Character
+        local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+        local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar.PrimaryPart)
+        if myRoot then
+            local map = workspace:FindFirstChild("Map")
+            if map then
+                if Config.AutoDoors then
+                    firePromptsInRange(map:FindFirstChild("Doors"), 14, myRoot.Position)
+                end
+                if Config.AutoRevive then
+                    firePromptsInRange(map:FindFirstChild("ReviveSpots"), 16, myRoot.Position)
+                end
+                if Config.AutoMedkit and myHum and myHum.Health < (Config.AutoMedkitHP or 70) then
+                    firePromptsInRange(map:FindFirstChild("Medkits"), 18, myRoot.Position)
+                end
+            end
+        end
+    end
+
+    local function onRenderStepped()
+        if Ryn._Unloaded then return end
+        if not (Config.ShooterESP or Config.SurvivorESP or Config.FloorGunESP or Config.MedkitAndReviveESP or Config.HidingESP) then
+            if next(espObjects) ~= nil then
+                clearAllEsp()
+            end
+            return
+        end
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+
         -- Player Role ESP (Shooters vs Survivors)
         local activeSet = {}
         for _, p in ipairs(Players:GetPlayers()) do
@@ -438,10 +649,10 @@ return function(Ryn)
                 local isShooter, gunName = getPlayerRoleInfo(p)
                 if isShooter and Config.ShooterESP then
                     activeSet[p.Character] = true
-                    ensureEsp(p.Character, Config.ShooterColor, "[SHOOTER] " .. gunName)
+                    ensureEsp(p.Character, Config.ShooterColor, "[SHOOTER] " .. gunName, cam)
                 elseif not isShooter and Config.SurvivorESP and not p.Character:GetAttribute("InLobby") then
                     activeSet[p.Character] = true
-                    ensureEsp(p.Character, Config.SurvivorColor, "[SURVIVOR]")
+                    ensureEsp(p.Character, Config.SurvivorColor, "[SURVIVOR]", cam)
                 end
             end
         end
@@ -452,7 +663,7 @@ return function(Ryn)
             if fg then
                 for _, item in ipairs(fg:GetChildren()) do
                     activeSet[item] = true
-                    ensureEsp(item, Config.FloorGunColor, "[GUN] " .. item.Name)
+                    ensureEsp(item, Config.FloorGunColor, "[GUN] " .. item.Name, cam)
                 end
             end
         end
@@ -465,7 +676,7 @@ return function(Ryn)
                 if medkits then
                     for _, item in ipairs(medkits:GetChildren()) do
                         activeSet[item] = true
-                        ensureEsp(item, Config.MedkitColor, "[MEDKIT]")
+                        ensureEsp(item, Config.MedkitColor, "[MEDKIT]", cam)
                     end
                 end
                 local revives = map:FindFirstChild("ReviveSpots")
@@ -474,7 +685,7 @@ return function(Ryn)
                         local prompt = item:FindFirstChildWhichIsA("ProximityPrompt", true)
                         if prompt and prompt.Enabled then
                             activeSet[item] = true
-                            ensureEsp(item, Config.ReviveColor, "[REVIVE]")
+                            ensureEsp(item, Config.ReviveColor, "[REVIVE]", cam)
                         end
                     end
                 end
@@ -485,7 +696,7 @@ return function(Ryn)
                 if hiding then
                     for _, item in ipairs(hiding:GetChildren()) do
                         activeSet[item] = true
-                        ensureEsp(item, Config.HidingColor, nil)
+                        ensureEsp(item, Config.HidingColor, nil, cam)
                     end
                 end
             end
@@ -531,8 +742,13 @@ return function(Ryn)
         Config.NoStaminaDebuffs = false
         Config.SprintSpeedBoost = false
         Config.AutoGrabFloorGun = false
+        Config.AutoDoors = false
+        Config.AutoRevive = false
+        Config.AutoMedkit = false
+        Config.AntiBlind = false
 
         clearAllEsp()
+        restoreBlindFrames()
         for prompt, origDur in pairs(promptBackups) do
             if prompt and prompt.Parent then
                 pcall(function() prompt.HoldDuration = origDur end)
@@ -547,6 +763,7 @@ return function(Ryn)
 
     function SpinAndHide:Start()
         trackLocal(RunService.Heartbeat:Connect(onHeartbeat))
+        trackLocal(RunService.RenderStepped:Connect(onRenderStepped))
         trackLocal(workspace.DescendantAdded:Connect(function(desc)
             if Config.InstantInteract and desc:IsA("ProximityPrompt") then
                 applyPrompt(desc)
@@ -565,6 +782,9 @@ return function(Ryn)
             pcall(function() conn:Disconnect() end)
         end
         table.clear(connections)
+        if EspFolder and EspFolder.Parent then
+            EspFolder:Destroy()
+        end
     end
 
     local prevUnload = Ryn.Unload

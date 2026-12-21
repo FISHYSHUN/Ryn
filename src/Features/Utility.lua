@@ -70,19 +70,35 @@ return function(Ryn)
         -- 10. Event Logger
         EventLoggerEnabled = false,
         OnLog = nil, -- optional callback: function(message, level)
+
+        -- 11. Tool & Player Misc
+        ToolReach = false,
+        ToolReachSize = 8,
+        AutoUseTool = false,
+        AutoUseDelayMs = 100,
+        AutoEquipTool = false,
+        FollowPlayer = false,
+        FollowTargetName = "",
+        FollowDistance = 5,
+        AntiSit = false,
+        WalkFling = false,
     }
 
     Utility.State = State
+    Utility.Config = State
 
     local savedHitboxes = {} -- [BasePart] = { Size, Transparency, CanCollide }
     local savedToolVals = {} -- [Instance] = { PropOrValue }
+    local savedHandles = {}  -- [BasePart] = { Size, Transparency, Massless, CanCollide }
     local savedFPS = {}      -- [Instance] = { prop = val }
     local origGlobalShadows = Lighting.GlobalShadows
     local fpsModified = false
     local lastTriggerTime = 0
     local lastRapidTime = 0
+    local lastAutoUseTime = 0
     local mouse1Held = false
     local triggerHolding = false
+    local wasWalkFling = false
 
     local function resolvePlayer(target)
         if typeof(target) == "Instance" and target:IsA("Player") then
@@ -192,6 +208,20 @@ return function(Ryn)
             end
         end
         table.clear(savedToolVals)
+    end
+
+    local function restoreHandles()
+        for handle, orig in pairs(savedHandles) do
+            if handle and handle.Parent then
+                pcall(function()
+                    handle.Size = orig.Size
+                    handle.Transparency = orig.Transparency
+                    handle.Massless = orig.Massless
+                    handle.CanCollide = orig.CanCollide
+                end)
+            end
+        end
+        table.clear(savedHandles)
     end
 
     local COOLDOWN_NAMES = {
@@ -600,6 +630,89 @@ return function(Ryn)
         elseif next(savedToolVals) ~= nil then
             restoreToolCooldowns()
         end
+
+        -- 11. Tool & Player Misc
+        local myChar = LocalPlayer and LocalPlayer.Character
+        local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+        local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar.PrimaryPart)
+        local equippedTool = myChar and myChar:FindFirstChildOfClass("Tool")
+
+        -- AutoEquipTool
+        if State.AutoEquipTool and myChar and myHum and myHum.Health > 0 and not equippedTool then
+            local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+            local firstTool = backpack and backpack:FindFirstChildOfClass("Tool")
+            if firstTool then
+                pcall(function() myHum:EquipTool(firstTool) end)
+                equippedTool = myChar:FindFirstChildOfClass("Tool")
+            end
+        end
+
+        -- ToolReach
+        local activeHandle = (State.ToolReach and equippedTool) and equippedTool:FindFirstChild("Handle") or nil
+        if activeHandle and activeHandle:IsA("BasePart") then
+            if not savedHandles[activeHandle] then
+                savedHandles[activeHandle] = {
+                    Size = activeHandle.Size,
+                    Transparency = activeHandle.Transparency,
+                    Massless = activeHandle.Massless,
+                    CanCollide = activeHandle.CanCollide,
+                }
+            end
+            local s = State.ToolReachSize
+            activeHandle.Size = Vector3.new(s, s, s)
+            activeHandle.Massless = true
+            activeHandle.CanCollide = false
+        end
+        for handle, orig in pairs(savedHandles) do
+            if handle ~= activeHandle then
+                if handle and handle.Parent then
+                    pcall(function()
+                        handle.Size = orig.Size
+                        handle.Transparency = orig.Transparency
+                        handle.Massless = orig.Massless
+                        handle.CanCollide = orig.CanCollide
+                    end)
+                end
+                savedHandles[handle] = nil
+            end
+        end
+
+        -- AutoUseTool
+        if State.AutoUseTool and equippedTool then
+            local delaySec = math.max(0.01, (State.AutoUseDelayMs or 100) / 1000)
+            if now - lastAutoUseTime >= delaySec then
+                lastAutoUseTime = now
+                pcall(function() equippedTool:Activate() end)
+            end
+        end
+
+        -- AntiSit
+        if State.AntiSit and myHum then
+            if myHum.Sit then myHum.Sit = false end
+            if myHum.PlatformStand then myHum.PlatformStand = false end
+        end
+
+        -- FollowPlayer
+        if State.FollowPlayer and myRoot and State.FollowTargetName ~= "" then
+            local target = resolvePlayer(State.FollowTargetName)
+            local tChar = target and target.Character
+            local tRoot = tChar and (tChar:FindFirstChild("HumanoidRootPart") or tChar.PrimaryPart)
+            if tRoot then
+                myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, State.FollowDistance or 5)
+                myRoot.AssemblyLinearVelocity = Vector3.zero
+            end
+        end
+
+        -- WalkFling
+        if State.WalkFling and myRoot then
+            wasWalkFling = true
+            myRoot.AssemblyAngularVelocity = Vector3.new(0, 12000, 0)
+        elseif wasWalkFling then
+            wasWalkFling = false
+            if myRoot then
+                myRoot.AssemblyAngularVelocity = Vector3.zero
+            end
+        end
     end))
 
     if RootGui then
@@ -648,7 +761,16 @@ return function(Ryn)
         end
         restoreHitboxes()
         restoreToolCooldowns()
+        restoreHandles()
         restoreFPSBoost()
+        if wasWalkFling then
+            wasWalkFling = false
+            local char = LocalPlayer and LocalPlayer.Character
+            local root = char and (char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart)
+            if root then
+                pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+            end
+        end
         if State.SpectateTarget then
             self:StopSpectate()
         end
