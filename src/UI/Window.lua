@@ -684,7 +684,7 @@ return function(Ryn)
                 end
             end
 
-            -- Small #3: Inline Keybind badge on toggle row
+            -- Small #3: Inline Keybind badge on toggle row (Toggle / Hold only)
             function ToggleObj:AddKeybind(kbCfg)
                 kbCfg = kbCfg or {}
                 local kbFlag = kbCfg.Flag or (flag .. "_Keybind")
@@ -692,7 +692,7 @@ return function(Ryn)
                 local kbMode = kbCfg.Mode or "Toggle"
                 local kbCb = kbCfg.Callback or function() end
 
-                local modes = { "Toggle", "Hold", "Always" }
+                local modes = { "Toggle", "Hold" }
                 local modeIdx = 1
                 for i, m in ipairs(modes) do
                     if string.lower(m) == string.lower(kbMode) then
@@ -707,7 +707,7 @@ return function(Ryn)
                 rightOffset = rightOffset + badgeW + 4
                 lbl.Size = UDim2.new(1, -(rightOffset + 4), 1, 0)
 
-                local kbOuter, kbBody = createPixelBox(row, {
+                local _, kbBody = createPixelBox(row, {
                     Name = "InlineKeybind",
                     Position = UDim2.new(1, -(posRight + badgeW), 0.5, -8),
                     Size = UDim2.fromOffset(badgeW, 16),
@@ -723,7 +723,7 @@ return function(Ryn)
                     ZIndex = 16,
                 }, kbBody)
                 bindTheme(kbBtn, { TextColor3 = "Accent" })
-                attachTooltip(kbBtn, kbCfg.Tooltip or "LMB: Bind | RMB: Cycle Mode")
+                attachTooltip(kbBtn, kbCfg.Tooltip or "LMB: Bind | RMB: Toggle/Hold")
 
                 local KeyObj = {
                     Value = kbDefault,
@@ -732,8 +732,29 @@ return function(Ryn)
                 }
                 local listening = false
 
+                local function matchesBound(input, bound)
+                    if not bound or bound == Enum.KeyCode.None then
+                        return false
+                    end
+                    if bound.EnumType == Enum.KeyCode then
+                        return input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == bound
+                    elseif bound.EnumType == Enum.UserInputType then
+                        return input.UserInputType == bound
+                    end
+                    return false
+                end
+
                 local function formatBadge()
-                    local kName = (KeyObj.Value and KeyObj.Value ~= Enum.KeyCode.None) and KeyObj.Value.Name or "None"
+                    local kName = "None"
+                    if KeyObj.Value and KeyObj.Value ~= Enum.KeyCode.None then
+                        if KeyObj.Value == Enum.UserInputType.MouseButton2 then
+                            kName = "RMB"
+                        elseif KeyObj.Value == Enum.UserInputType.MouseButton3 then
+                            kName = "MMB"
+                        else
+                            kName = KeyObj.Value.Name
+                        end
+                    end
                     if #kName > 4 then
                         kName = string.sub(kName, 1, 4)
                     end
@@ -747,20 +768,21 @@ return function(Ryn)
                         Ryn.Flags[kbFlag] = keyCode
                     end
                     if mode ~= nil then
-                        self.Mode = mode
+                        self.Mode = (string.lower(tostring(mode)) == "hold") and "Hold" or "Toggle"
+                        modeIdx = (self.Mode == "Hold") and 2 or 1
+                        if self.Mode == "Hold" and ToggleObj.Value then
+                            ToggleObj:Set(false)
+                        end
                     end
                     formatBadge()
-                    if self.Mode == "Always" then
-                        ToggleObj:Set(true)
-                    end
                 end
 
-                kbBtn.MouseButton1Click:Connect(function()
+                kbBtn.MouseButton1Down:Connect(function()
                     listening = true
                     kbBtn.Text = "..."
                 end)
 
-                kbBtn.MouseButton2Click:Connect(function()
+                kbBtn.MouseButton2Down:Connect(function()
                     modeIdx = (modeIdx % #modes) + 1
                     KeyObj:Set(nil, modes[modeIdx])
                 end)
@@ -774,8 +796,18 @@ return function(Ryn)
                             else
                                 KeyObj:Set(input.KeyCode)
                             end
+                        elseif input.UserInputType == Enum.UserInputType.MouseButton2
+                            or input.UserInputType == Enum.UserInputType.MouseButton3 then
+                            listening = false
+                            KeyObj:Set(input.UserInputType)
                         end
-                    elseif not gp and KeyObj.Value ~= Enum.KeyCode.None and input.KeyCode == KeyObj.Value then
+                        return
+                    end
+
+                    if matchesBound(input, KeyObj.Value) then
+                        if gp and UserInputService:GetFocusedTextBox() ~= nil then
+                            return
+                        end
                         if KeyObj.Mode == "Toggle" then
                             ToggleObj:Set(not ToggleObj.Value)
                         elseif KeyObj.Mode == "Hold" then
@@ -786,7 +818,13 @@ return function(Ryn)
                 end))
 
                 track(UserInputService.InputEnded:Connect(function(input)
-                    if KeyObj.Mode == "Hold" and KeyObj.Value ~= Enum.KeyCode.None and input.KeyCode == KeyObj.Value then
+                    if KeyObj.Mode == "Hold" and matchesBound(input, KeyObj.Value) then
+                        ToggleObj:Set(false)
+                    end
+                end))
+
+                track(UserInputService.WindowFocusReleased:Connect(function()
+                    if KeyObj.Mode == "Hold" and ToggleObj.Value then
                         ToggleObj:Set(false)
                     end
                 end))

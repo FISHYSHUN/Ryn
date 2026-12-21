@@ -471,8 +471,11 @@ return function(Ryn)
                 local revives = map:FindFirstChild("ReviveSpots")
                 if revives then
                     for _, item in ipairs(revives:GetChildren()) do
-                        activeSet[item] = true
-                        ensureEsp(item, Config.ReviveColor, "[REVIVE]")
+                        local prompt = item:FindFirstChildWhichIsA("ProximityPrompt", true)
+                        if prompt and prompt.Enabled then
+                            activeSet[item] = true
+                            ensureEsp(item, Config.ReviveColor, "[REVIVE]")
+                        end
                     end
                 end
             end
