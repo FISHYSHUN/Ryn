@@ -1080,6 +1080,93 @@ if Ryn.Rivals then
     })
 end
 
+if Ryn.SpinAndHide then
+    -- ============================================================================
+    -- TAB 6C: SPIN & HIDE (Game-Specific Mods — loaded only in Spin and Hide)
+    -- ============================================================================
+    local SpinTab = Window:AddTab({ Name = "Spin & Hide", Icon = "Crosshair" })
+    SpinTab:SetBadge("GAME", "Accent")
+
+    local SpinWorld = SpinTab:AddSection({ Name = "ESP & World", Side = "Left" })
+    SpinWorld:AddToggle({
+        Name = "Shooter ESP",
+        Flag = "SpinShooterESP",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("ShooterESP", v)
+        end,
+    })
+    SpinWorld:AddToggle({
+        Name = "Floor Gun ESP",
+        Flag = "SpinFloorGunESP",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("FloorGunESP", v)
+        end,
+    })
+    SpinWorld:AddToggle({
+        Name = "Medkit & Revive ESP",
+        Flag = "SpinMedkitESP",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("MedkitAndReviveESP", v)
+        end,
+    })
+    SpinWorld:AddToggle({
+        Name = "Anti-LightsOut",
+        Flag = "SpinAntiLightsOut",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("AntiLightsOut", v)
+        end,
+    })
+    SpinWorld:AddButton({
+        Name = "Grab Nearest Floor Gun",
+        Callback = function()
+            Ryn.SpinAndHide:GrabNearestGun()
+        end,
+    })
+    SpinWorld:AddButton({
+        Name = "TP Nearest Medkit",
+        Callback = function()
+            Ryn.SpinAndHide:TeleportNearestMedkit()
+        end,
+    })
+
+    local SpinGun = SpinTab:AddSection({ Name = "Gun & Prompts", Side = "Right" })
+    SpinGun:AddToggle({
+        Name = "Instant Interact (0s Hold)",
+        Flag = "SpinInstantInteract",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("InstantInteract", v)
+        end,
+    })
+    SpinGun:AddToggle({
+        Name = "No Gun Recoil",
+        Flag = "SpinNoRecoil",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("NoGunRecoil", v)
+        end,
+    })
+    SpinGun:AddToggle({
+        Name = "No Gun Spread",
+        Flag = "SpinNoSpread",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("NoGunSpread", v)
+        end,
+    })
+    SpinGun:AddButton({
+        Name = "Restore All",
+        Callback = function()
+            Ryn.SpinAndHide:RestoreAll()
+            Ryn:Notify({ Title = "Spin & Hide", Content = "Restored prompts, GunFeel, and Lighting.", Type = "Info", Duration = 2 })
+        end,
+    })
+end
+
 -- ============================================================================
 -- TAB 7: SETTINGS & CONFIGS
 -- ============================================================================

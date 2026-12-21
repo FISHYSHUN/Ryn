@@ -79,6 +79,12 @@ local GAME_MODULES = {
         GameIds = { [6035872082] = true },
         PlaceIds = { [17625359962] = true },
     },
+    {
+        Path = "src/Features/SpinAndHide.lua",
+        Name = "SpinAndHide",
+        GameIds = { [10775439496] = true },
+        PlaceIds = { [122378709558996] = true },
+    },
 }
 
 local ModuleCache = {}
