@@ -1349,12 +1349,32 @@ if Ryn.DeathOrder then
     local DeathTab = Window:AddTab({ Name = "Death Order", Icon = "Shield" })
     DeathTab:SetBadge("GAME", "Accent")
 
-    local DeathEsp = DeathTab:AddSection({ Name = "Hazards & Role ESP", Side = "Left" })
+    local DeathEsp = DeathTab:AddSection({ Name = "Visual Assists (Kills vs Live)", Side = "Left" })
+    DeathEsp:AddToggle({
+        Name = "Kill Hazard 2D ESP",
+        Flag = "DOKillHazardESP",
+        Default = false,
+        Tooltip = "Highlights lethal KillParts in red 2D corners.",
+        Callback = function(v) Ryn.DeathOrder:Set("KillHazardESP", v) end,
+    })
+    DeathEsp:AddToggle({
+        Name = "Safe & Survival 2D ESP",
+        Flag = "DOSafeESP",
+        Default = false,
+        Tooltip = "Highlights Finish, Checkpoints, Assigned Cell, and Heal/Safe spots.",
+        Callback = function(v) Ryn.DeathOrder:Set("SafeAndSurvivalESP", v) end,
+    })
     DeathEsp:AddToggle({
         Name = "BearTrap 2D ESP",
         Flag = "DOBearTrapESP",
         Default = false,
         Callback = function(v) Ryn.DeathOrder:Set("BearTrapESP", v) end,
+    })
+    DeathEsp:AddToggle({
+        Name = "Anti-KillParts (No Touch)",
+        Flag = "DOAntiKillParts",
+        Default = false,
+        Callback = function(v) Ryn.DeathOrder:Set("AntiKillParts", v) end,
     })
     DeathEsp:AddToggle({
         Name = "Anti-BearTrap (No Touch)",

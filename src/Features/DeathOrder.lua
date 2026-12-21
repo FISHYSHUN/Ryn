@@ -28,6 +28,9 @@ return function(Ryn)
     local Config = {
         BearTrapESP = false,
         AntiBearTrap = false,
+        KillHazardESP = false,
+        AntiKillParts = false,
+        SafeAndSurvivalESP = false,
         ThreatESP = false,
         PlayerLivesESP = false,
         SimonAlert = false,
@@ -35,8 +38,10 @@ return function(Ryn)
         AutoSprint = false,
         NoShakeAndHurt = false,
         TrapColor = Color3.fromRGB(255, 165, 65),
+        KillColor = Color3.fromRGB(255, 64, 82),
+        SafeColor = Color3.fromRGB(92, 230, 145),
         ThreatColor = Color3.fromRGB(255, 78, 96),
-        LivesColor = Color3.fromRGB(120, 235, 165),
+        LivesColor = Color3.fromRGB(110, 195, 255),
     }
 
     DeathOrder.Config = Config
@@ -48,6 +53,7 @@ return function(Ryn)
 
     local espObjects = {}
     local trapBackups = {}
+    local killPartBackups = {}
     local promptBackups = {}
     local lastSimonText = ""
 
@@ -257,6 +263,35 @@ return function(Ryn)
         end
     end
 
+    local function isKillPart(inst)
+        if not inst or not inst:IsA("BasePart") then return false end
+        local n = string.lower(inst.Name)
+        if n:find("killpart") or n:find("lava") or n:find("laser") then
+            return true
+        end
+        local p = inst.Parent
+        if p and string.lower(p.Name) == "killparts" then
+            return true
+        end
+        return false
+    end
+
+    local function applyKillParts()
+        for _, d in ipairs(workspace:GetDescendants()) do
+            if isKillPart(d) then
+                if Config.AntiKillParts then
+                    if killPartBackups[d] == nil then
+                        killPartBackups[d] = d.CanTouch
+                    end
+                    d.CanTouch = false
+                elseif killPartBackups[d] ~= nil then
+                    d.CanTouch = killPartBackups[d]
+                    killPartBackups[d] = nil
+                end
+            end
+        end
+    end
+
     local function applyPrompt(prompt)
         if not prompt or not prompt:IsA("ProximityPrompt") then return end
         if Config.InstantInteract then
@@ -322,6 +357,7 @@ return function(Ryn)
 
     function DeathOrder:Apply()
         applyTraps()
+        applyKillParts()
         for _, d in ipairs(workspace:GetDescendants()) do
             if d:IsA("ProximityPrompt") then
                 applyPrompt(d)
@@ -336,7 +372,7 @@ return function(Ryn)
                 LocalPlayer:SetAttribute("DisableHurtScreen", true)
             end
         end
-        if not (Config.BearTrapESP or Config.ThreatESP or Config.PlayerLivesESP) then
+        if not (Config.BearTrapESP or Config.KillHazardESP or Config.SafeAndSurvivalESP or Config.ThreatESP or Config.PlayerLivesESP) then
             clearAllEsp()
         end
         return self
@@ -347,7 +383,7 @@ return function(Ryn)
         local cam = workspace.CurrentCamera
         if not cam then return end
 
-        local anyEsp = Config.BearTrapESP or Config.ThreatESP or Config.PlayerLivesESP
+        local anyEsp = Config.BearTrapESP or Config.KillHazardESP or Config.SafeAndSurvivalESP or Config.ThreatESP or Config.PlayerLivesESP
         if anyEsp then
             local activeSet = {}
 
@@ -355,7 +391,51 @@ return function(Ryn)
                 for _, child in ipairs(workspace:GetChildren()) do
                     if child:IsA("Model") and child.Name:find("BearTrap_") then
                         activeSet[child] = true
-                        ensureCornerEsp(child, Config.TrapColor, "[BEAR TRAP]", cam)
+                        ensureCornerEsp(child, Config.TrapColor, "[KILL: BEAR TRAP]", cam)
+                    end
+                end
+            end
+
+            if Config.KillHazardESP then
+                local obby = workspace:FindFirstChild("Obby")
+                local kpFolder = obby and obby:FindFirstChild("KillParts")
+                if kpFolder then
+                    for _, part in ipairs(kpFolder:GetChildren()) do
+                        if part:IsA("BasePart") and (cam.CFrame.Position - part.Position).Magnitude <= 140 then
+                            activeSet[part] = true
+                            ensureCornerEsp(part, Config.KillColor, "[KILL BRICK]", cam)
+                        end
+                    end
+                end
+            end
+
+            if Config.SafeAndSurvivalESP then
+                local obby = workspace:FindFirstChild("Obby")
+                if obby then
+                    for _, name in ipairs({ "Finish", "Checkpoint", "Checkpoint2", "Checkpoint3" }) do
+                        local p = obby:FindFirstChild(name)
+                        if p and p:IsA("BasePart") then
+                            activeSet[p] = true
+                            local tag = (name == "Finish") and "[LIVE: FINISH]" or "[SAFE: CHECKPOINT]"
+                            ensureCornerEsp(p, Config.SafeColor, tag, cam)
+                        end
+                    end
+                end
+                local cellNum = LocalPlayer and LocalPlayer:GetAttribute("AssignedCell")
+                if cellNum then
+                    local cellInst = workspace:FindFirstChild("Cell" .. tostring(cellNum), true)
+                    if cellInst then
+                        activeSet[cellInst] = true
+                        ensureCornerEsp(cellInst, Config.SafeColor, "[SAFE: CELL " .. tostring(cellNum) .. "]", cam)
+                    end
+                end
+                for _, d in ipairs(workspace:GetDescendants()) do
+                    if d:IsA("ProximityPrompt") and d.Enabled and d.Parent then
+                        local low = string.lower((d.ActionText or "") .. " " .. (d.ObjectText or "") .. " " .. d.Parent.Name)
+                        if low:find("heal") or low:find("medkit") or low:find("bandage") or low:find("food") or low:find("bed") or low:find("safe") then
+                            activeSet[d.Parent] = true
+                            ensureCornerEsp(d.Parent, Config.SafeColor, "[LIVE: " .. (d.ObjectText ~= "" and d.ObjectText or d.Parent.Name) .. "]", cam)
+                        end
                     end
                 end
             end
@@ -422,6 +502,9 @@ return function(Ryn)
     function DeathOrder:RestoreAll()
         Config.BearTrapESP = false
         Config.AntiBearTrap = false
+        Config.KillHazardESP = false
+        Config.AntiKillParts = false
+        Config.SafeAndSurvivalESP = false
         Config.ThreatESP = false
         Config.PlayerLivesESP = false
         Config.SimonAlert = false
@@ -435,6 +518,12 @@ return function(Ryn)
                 pcall(function() part.CanTouch = origTouch end)
             end
             trapBackups[part] = nil
+        end
+        for part, origTouch in pairs(killPartBackups) do
+            if part and part.Parent then
+                pcall(function() part.CanTouch = origTouch end)
+            end
+            killPartBackups[part] = nil
         end
         for prompt, origDur in pairs(promptBackups) do
             if prompt and prompt.Parent then
