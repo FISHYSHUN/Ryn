@@ -1097,6 +1097,14 @@ if Ryn.SpinAndHide then
         end,
     })
     SpinWorld:AddToggle({
+        Name = "Survivor ESP",
+        Flag = "SpinSurvivorESP",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("SurvivorESP", v)
+        end,
+    })
+    SpinWorld:AddToggle({
         Name = "Floor Gun ESP",
         Flag = "SpinFloorGunESP",
         Default = false,
@@ -1113,11 +1121,27 @@ if Ryn.SpinAndHide then
         end,
     })
     SpinWorld:AddToggle({
+        Name = "Hiding Spot ESP",
+        Flag = "SpinHidingESP",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("HidingESP", v)
+        end,
+    })
+    SpinWorld:AddToggle({
         Name = "Anti-LightsOut",
         Flag = "SpinAntiLightsOut",
         Default = false,
         Callback = function(v)
             Ryn.SpinAndHide:Set("AntiLightsOut", v)
+        end,
+    })
+    SpinWorld:AddToggle({
+        Name = "Auto-Grab Floor Gun",
+        Flag = "SpinAutoGrabGun",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("AutoGrabFloorGun", v)
         end,
     })
     SpinWorld:AddButton({
@@ -1130,6 +1154,43 @@ if Ryn.SpinAndHide then
         Name = "TP Nearest Medkit",
         Callback = function()
             Ryn.SpinAndHide:TeleportNearestMedkit()
+        end,
+    })
+
+    local SpinStamina = SpinTab:AddSection({ Name = "Stamina & Sprint", Side = "Right" })
+    SpinStamina:AddToggle({
+        Name = "Infinite Stamina",
+        Flag = "SpinInfStamina",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("InfiniteStamina", v)
+        end,
+    })
+    SpinStamina:AddToggle({
+        Name = "Remove Stamina Debuffs",
+        Flag = "SpinNoDebuffs",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("NoStaminaDebuffs", v)
+        end,
+    })
+    SpinStamina:AddToggle({
+        Name = "Sprint Speed Boost",
+        Flag = "SpinSprintBoost",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("SprintSpeedBoost", v)
+        end,
+    })
+    SpinStamina:AddSlider({
+        Name = "Sprint Speed",
+        Flag = "SpinSprintSpeed",
+        Min = 18,
+        Max = 55,
+        Increment = 1,
+        Default = 28,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("SprintSpeed", v)
         end,
     })
 
