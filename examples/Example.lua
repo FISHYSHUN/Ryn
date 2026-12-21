@@ -308,6 +308,14 @@ RayMain:AddDropdown({
         Ryn.WeaponVisuals.Config.DirectionMode = v
     end,
 })
+RayMain:AddToggle({
+    Name = "Clean Hairline Mode",
+    Flag = "WepCleanMode",
+    Default = true,
+    Callback = function(v)
+        Ryn.WeaponVisuals.Config.CleanMode = v
+    end,
+})
 RayMain:AddSlider({
     Name = "Max Ray Distance",
     Flag = "WepMaxDist",
@@ -953,128 +961,121 @@ end
 
 if Ryn.Rivals then
     -- ============================================================================
-    -- TAB 6B: RIVALS (Game-Specific Mods — loaded only in RIVALS)
+    -- TAB 6B: RIVALS (Game-Specific Server-Affecting Mods — loaded only in RIVALS)
     -- ============================================================================
     local RivalsTab = Window:AddTab({ Name = "Rivals", Icon = "Crosshair" })
     RivalsTab:SetBadge("GAME", "Accent")
 
-    local RivalsWeapon = RivalsTab:AddSection({ Name = "Weapon Mods", Side = "Left" })
-    RivalsWeapon:AddToggle({
-        Name = "No Spread",
-        Flag = "RivalsNoSpread",
+    local RivalsHitbox = RivalsTab:AddSection({ Name = "RIVALS Hitbox Expander", Side = "Left" })
+    RivalsHitbox:AddToggle({
+        Name = "Expand Head",
+        Flag = "RivalsExpandHead",
         Default = false,
         Callback = function(v)
-            Ryn.Rivals.Config.NoSpread = v
+            Ryn.Rivals.Config.ExpandHead = v
             Ryn.Rivals:Apply()
         end,
     })
-    RivalsWeapon:AddToggle({
-        Name = "No Recoil",
-        Flag = "RivalsNoRecoil",
-        Default = false,
+    RivalsHitbox:AddSlider({
+        Name = "Head Scale",
+        Flag = "RivalsHeadScale",
+        Min = 1,
+        Max = 6,
+        Increment = 0.25,
+        Suffix = "x",
+        Default = 2.5,
         Callback = function(v)
-            Ryn.Rivals.Config.NoRecoil = v
+            Ryn.Rivals.Config.HeadScale = v
             Ryn.Rivals:Apply()
         end,
     })
-    RivalsWeapon:AddToggle({
-        Name = "Rapid Fire",
-        Flag = "RivalsRapidFire",
+    RivalsHitbox:AddToggle({
+        Name = "Expand Body",
+        Flag = "RivalsExpandBody",
         Default = false,
         Callback = function(v)
-            Ryn.Rivals.Config.RapidFire = v
+            Ryn.Rivals.Config.ExpandBody = v
             Ryn.Rivals:Apply()
         end,
     })
-    RivalsWeapon:AddSlider({
-        Name = "Cooldown Multiplier",
-        Flag = "RivalsRapidRate",
-        Min = 0.05,
+    RivalsHitbox:AddSlider({
+        Name = "Body Scale",
+        Flag = "RivalsBodyScale",
+        Min = 1,
+        Max = 4,
+        Increment = 0.25,
+        Suffix = "x",
+        Default = 2.0,
+        Callback = function(v)
+            Ryn.Rivals.Config.BodyScale = v
+            Ryn.Rivals:Apply()
+        end,
+    })
+    RivalsHitbox:AddSlider({
+        Name = "Hitbox Transparency",
+        Flag = "RivalsHitboxTrans",
+        Min = 0,
         Max = 1,
         Increment = 0.05,
-        Default = 0.25,
+        Default = 0.7,
         Callback = function(v)
-            Ryn.Rivals.Config.RapidFireRate = v
-            Ryn.Rivals:Apply()
-        end,
-    })
-    RivalsWeapon:AddToggle({
-        Name = "Instant ADS",
-        Flag = "RivalsInstantADS",
-        Default = false,
-        Callback = function(v)
-            Ryn.Rivals.Config.InstantADS = v
-            Ryn.Rivals:Apply()
-        end,
-    })
-    RivalsWeapon:AddToggle({
-        Name = "No Slowdown",
-        Flag = "RivalsNoSlowdown",
-        Default = false,
-        Callback = function(v)
-            Ryn.Rivals.Config.NoSlowdown = v
+            Ryn.Rivals.Config.HitboxTransparency = v
             Ryn.Rivals:Apply()
         end,
     })
 
-    local RivalsProj = RivalsTab:AddSection({ Name = "Projectile & Wallbang", Side = "Right" })
-    RivalsProj:AddToggle({
-        Name = "Multi-Pellet",
-        Flag = "RivalsMultiPellet",
+    local RivalsCombat = RivalsTab:AddSection({ Name = "Combat & Movement", Side = "Right" })
+    RivalsCombat:AddToggle({
+        Name = "No Camera Recoil",
+        Flag = "RivalsNoCamRecoil",
         Default = false,
         Callback = function(v)
-            Ryn.Rivals.Config.MultiPellet = v
+            Ryn.Rivals.Config.NoCameraRecoil = v
             Ryn.Rivals:Apply()
         end,
     })
-    RivalsProj:AddSlider({
-        Name = "Pellet Count",
-        Flag = "RivalsPelletCount",
-        Min = 1,
-        Max = 20,
-        Increment = 1,
-        Default = 6,
-        Callback = function(v)
-            Ryn.Rivals.Config.PelletCount = v
-            Ryn.Rivals:Apply()
-        end,
-    })
-    RivalsProj:AddToggle({
-        Name = "Pierce & Bounce",
-        Flag = "RivalsPierceBounce",
+    RivalsCombat:AddToggle({
+        Name = "RIVALS TriggerBot",
+        Flag = "RivalsTriggerBot",
         Default = false,
         Callback = function(v)
-            Ryn.Rivals.Config.PierceAndBounce = v
+            Ryn.Rivals.Config.TriggerBot = v
             Ryn.Rivals:Apply()
         end,
     })
-    RivalsProj:AddToggle({
-        Name = "Flat Projectiles (No Drop)",
-        Flag = "RivalsFlatProj",
+    RivalsCombat:AddSlider({
+        Name = "Trigger Delay (ms)",
+        Flag = "RivalsTriggerDelay",
+        Min = 0,
+        Max = 250,
+        Increment = 5,
+        Suffix = "ms",
+        Default = 50,
+        Callback = function(v)
+            Ryn.Rivals.Config.TriggerDelayMs = v
+        end,
+    })
+    RivalsCombat:AddToggle({
+        Name = "Always Sprint",
+        Flag = "RivalsAlwaysSprint",
         Default = false,
         Callback = function(v)
-            Ryn.Rivals.Config.FlatProjectiles = v
-            Ryn.Rivals:Apply()
+            Ryn.Rivals.Config.AlwaysSprint = v
         end,
     })
-    RivalsProj:AddSlider({
-        Name = "Projectile Speed Mult",
-        Flag = "RivalsProjSpeedMult",
-        Min = 1,
-        Max = 5,
-        Increment = 0.25,
-        Suffix = "x",
-        Default = 2,
+    RivalsCombat:AddToggle({
+        Name = "Slide Boost",
+        Flag = "RivalsSlideBoost",
+        Default = false,
         Callback = function(v)
-            Ryn.Rivals.Config.ProjectileSpeedMult = v
-            Ryn.Rivals:Apply()
+            Ryn.Rivals.Config.SlideBoost = v
         end,
     })
-    RivalsProj:AddButton({
-        Name = "Restore Original ItemLibrary",
+    RivalsCombat:AddButton({
+        Name = "Restore All",
         Callback = function()
             Ryn.Rivals:RestoreAll()
-            Ryn:Notify({ Title = "Rivals", Content = "Restored original ItemLibrary stats.", Type = "Info", Duration = 2 })
+            Ryn:Notify({ Title = "Rivals", Content = "Restored all RIVALS hitboxes & ItemLibrary stats.", Type = "Info", Duration = 2 })
         end,
     })
 end

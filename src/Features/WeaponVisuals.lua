@@ -29,6 +29,7 @@ return function(Ryn)
         Config = {
             Enabled = false,
             Use3DParts = true,
+            CleanMode = true,
             HighlightTarget = true,
             MaxDistance = 500,
             DirectionMode = "Camera", -- "Camera" | "Muzzle"
@@ -258,14 +259,17 @@ return function(Ryn)
             local hl = Instance.new("Highlight")
             hl.Name = "RynWeaponTargetHighlight"
             hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            hl.FillTransparency = 0.65
-            hl.OutlineTransparency = 0
+            hl.FillTransparency = 0.85
+            hl.OutlineTransparency = 0.3
             hl.OutlineColor = Color3.new(1, 1, 1)
             hl.Enabled = false
             hl.Parent = RootGui
             WeaponVisuals._Highlight = hl
         end
 
+        local clean = WeaponVisuals.Config.CleanMode
+        WeaponVisuals._Highlight.FillTransparency = clean and 0.85 or 0.65
+        WeaponVisuals._Highlight.OutlineTransparency = clean and 0.3 or 0
         WeaponVisuals._Highlight.FillColor = WeaponVisuals.Config.HitPlayerColor
         WeaponVisuals._Highlight.Adornee = hitPlayer.Character
         WeaponVisuals._Highlight.Enabled = true
@@ -304,11 +308,11 @@ return function(Ryn)
         folder.Name = "RynWeaponVisuals3D"
         folder.Parent = cam
 
-        local originPart = createNeonPart("OriginPart", Vector3.new(0.22, 0.22, 0.22), folder)
-        local rayPart = createNeonPart("RayPart", Vector3.new(0.06, 0.06, 1), folder)
-        local endpointPart = createNeonPart("EndpointPart", Vector3.new(0.34, 0.34, 0.34), folder)
-        local normalPart = createNeonPart("NormalPart", Vector3.new(0.05, 0.05, 2.2), folder)
-        local ricochetPart = createNeonPart("RicochetPart", Vector3.new(0.04, 0.04, 1), folder)
+        local originPart = createNeonPart("OriginPart", Vector3.new(0.08, 0.08, 0.08), folder)
+        local rayPart = createNeonPart("RayPart", Vector3.new(0.016, 0.016, 1), folder)
+        local endpointPart = createNeonPart("EndpointPart", Vector3.new(0.15, 0.15, 0.15), folder)
+        local normalPart = createNeonPart("NormalPart", Vector3.new(0.018, 0.018, 0.85), folder)
+        local ricochetPart = createNeonPart("RicochetPart", Vector3.new(0.016, 0.016, 1), folder)
 
         local billboard = Instance.new("BillboardGui")
         billboard.Name = "DistanceBillboard"
@@ -383,9 +387,10 @@ return function(Ryn)
         local color = hitPlayer and cfg.HitPlayerColor or cfg.MissColor
         local duration = math.max(0.05, cfg.TracerDuration or 0.35)
 
-        local tracer = createNeonPart("ShotTracer", Vector3.new(0.07, 0.07, dist), folder)
+        local tracerThickness = cfg.CleanMode and 0.016 or 0.07
+        local tracer = createNeonPart("ShotTracer", Vector3.new(tracerThickness, tracerThickness, dist), folder)
         tracer.Color = color
-        tracer.Transparency = 0.1
+        tracer.Transparency = cfg.CleanMode and 0.45 or 0.1
         tracer.CFrame = CFrame.lookAt((origin + endpoint) * 0.5, endpoint)
 
         local tween = TweenService:Create(
@@ -592,36 +597,45 @@ return function(Ryn)
             return
         end
 
-        if cfg.ShowOrigin then
+        local clean = cfg.CleanMode ~= false
+        local camDistToOrigin = (data.Origin - cam.CFrame.Position).Magnitude
+
+        if cfg.ShowOrigin and (not clean or camDistToOrigin > 2.5) then
+            p.originPart.Size = clean and Vector3.new(0.08, 0.08, 0.08) or Vector3.new(0.22, 0.22, 0.22)
             p.originPart.CFrame = CFrame.new(data.Origin)
             p.originPart.Color = cfg.OriginColor
-            p.originPart.Transparency = 0.15
+            p.originPart.Transparency = clean and 0.35 or 0.15
         else
             p.originPart.Transparency = 1
         end
 
         if cfg.ShowRay and data.Distance > 0.05 then
-            p.rayPart.Size = Vector3.new(0.06, 0.06, math.max(0.05, data.Distance))
+            local rayW = clean and 0.016 or 0.06
+            p.rayPart.Size = Vector3.new(rayW, rayW, math.max(0.05, data.Distance))
             p.rayPart.CFrame = CFrame.lookAt((data.Origin + data.Endpoint) * 0.5, data.Endpoint)
             p.rayPart.Color = rayColor
-            p.rayPart.Transparency = 0.2
+            p.rayPart.Transparency = clean and 0.55 or 0.2
         else
             p.rayPart.Transparency = 1
         end
 
         if cfg.ShowEndpoint then
+            p.endpointPart.Size = clean and Vector3.new(0.15, 0.15, 0.15) or Vector3.new(0.34, 0.34, 0.34)
             p.endpointPart.CFrame = CFrame.new(data.Endpoint)
             p.endpointPart.Color = rayColor
-            p.endpointPart.Transparency = 0.1
+            p.endpointPart.Transparency = clean and 0.3 or 0.1
         else
             p.endpointPart.Transparency = 1
         end
 
         if cfg.ShowNormal and data.HitInstance and data.Normal.Magnitude > 0.01 then
             local nDir = data.Normal.Unit
-            p.normalPart.CFrame = CFrame.lookAt(data.Endpoint, data.Endpoint + nDir) * CFrame.new(0, 0, -1.1)
+            local nW = clean and 0.018 or 0.05
+            local nLen = clean and 0.85 or 2.2
+            p.normalPart.Size = Vector3.new(nW, nW, nLen)
+            p.normalPart.CFrame = CFrame.lookAt(data.Endpoint, data.Endpoint + nDir) * CFrame.new(0, 0, -nLen * 0.5)
             p.normalPart.Color = cfg.NormalColor
-            p.normalPart.Transparency = 0.15
+            p.normalPart.Transparency = clean and 0.45 or 0.15
         else
             p.normalPart.Transparency = 1
         end

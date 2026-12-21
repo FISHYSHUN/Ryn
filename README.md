@@ -108,12 +108,12 @@ Ryn/
     │   └── Window.lua          # Browser-tabbed window, sub-tabs, controls, and overlay popups
     └── Features/
         ├── Aiming.lua          # Ryn.Aiming (Camera, Mouse, Silent, Flick, Bezier + FOV/prediction)
-        ├── WeaponVisuals.lua   # Ryn.WeaponVisuals (3D Part raycast beam, BillboardGui distance, shot tracers)
+        ├── WeaponVisuals.lua   # Ryn.WeaponVisuals (CleanMode hairline 3D raycast, BillboardGui distance, shot tracers)
         ├── Visuals.lua         # Ryn.Visuals (Box/Name/Health/Tracers/Skeleton/Chams/OOF/World)
         ├── Movement.lua        # Ryn.Movement (WalkSpeed/Jump/Fly/Noclip/BHop/ClickTP/Spin/AntiVoid)
         ├── Utility.lua         # Ryn.Utility (TriggerBot/Hitbox/RapidFire/Spectate/TP/AFK/Hop/FPS)
         ├── Arsenal.lua         # Ryn.Arsenal (Game-gated: Weapon Value mods + State InfiniteAmmo/ThirdPerson)
-        └── Rivals.lua          # Ryn.Rivals (Game-gated: ItemLibrary NoSpread/NoRecoil/RapidFire/Pierce/FlatProj)
+        └── Rivals.lua          # Ryn.Rivals (Game-gated: HitboxExpander, NoCameraRecoil, TriggerBot, Sprint/Slide)
 ```
 
 ## Potassium Setup
@@ -170,10 +170,10 @@ Ryn/
 | `Ryn:SetAutoLoad(folder, name)` | Sets the auto-load config name for `folder`. |
 | `Ryn:LoadAutoLoad(folder)` | Loads the configured auto-load config if present. |
 | `Ryn.Aiming` | Aimbot module (`Camera`, `Mouse`, `Silent`, `Flick`, `Bezier`, FOV circle, prediction, `Start`/`Stop`/`GetState`). |
-| `Ryn.WeaponVisuals` | 3D `Part` + `BillboardGui` weapon raycast distance visualizer, shot tracers, spread cone, and ricochet preview. |
+| `Ryn.WeaponVisuals` | Clean hairline (`CleanMode`) 3D `Part` + `BillboardGui` weapon raycast distance visualizer, shot tracers, and target highlight. |
 | `Ryn.Visuals` | 10 ESP & world features (`BoxEnabled`, `NameEnabled`, `HealthBarEnabled`, `TracerEnabled`, `SkeletonEnabled`, `ChamsEnabled`, `OOFArrowsEnabled`, `FullbrightEnabled`, etc.). |
 | `Ryn.Movement` | 10 movement features (`WalkSpeedEnabled`, `JumpPowerEnabled`, `InfiniteJumpEnabled`, `FlyEnabled`, `NoclipEnabled`, `BunnyHopEnabled`, `ClickTPEnabled`, `SpinBotEnabled`, `AntiVoidEnabled`, `GhostMarkerEnabled`). |
 | `Ryn.Utility` | 10 utility features (`TriggerBotEnabled`, `HitboxEnabled`, `RapidFireEnabled`, `Spectate`, `TeleportTo`, `AntiAFKEnabled`, `ServerHop`, `Rejoin`, `SetFPSBoost`, `SetLogCallback`). |
 | `Ryn.Arsenal` | Game-gated Arsenal weapon & state mods (`NoSpread`, `NoRecoil`, `RapidFire`, `FullAuto`, `InstantReload`, `InstantEquip`, `MultiBullet`, `MaxRange`, `NoSlowdown`, `InfiniteAmmo`, `ThirdPerson`, `BulletType`, `VisualBulletType`, `VisualBulletSpeed`, `RestoreAll`). |
-| `Ryn.Rivals` | Game-gated RIVALS `ItemLibrary` mods (`NoSpread`, `NoRecoil`, `RapidFire`, `MultiPellet`, `PierceAndBounce`, `FlatProjectiles`, `InstantADS`, `NoSlowdown`, `RestoreAll`). |
+| `Ryn.Rivals` | Game-gated RIVALS server-affecting mods (`ExpandHead`, `HeadScale`, `ExpandBody`, `BodyScale`, `HitboxTransparency`, `NoCameraRecoil`, `TriggerBot`, `TriggerDelayMs`, `AlwaysSprint`, `SlideBoost`, `RestoreAll`). |
 | `Ryn:Unload()` | Disconnects all tracked listeners and destroys the GUI. |
