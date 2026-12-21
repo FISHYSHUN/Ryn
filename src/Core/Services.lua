@@ -58,7 +58,42 @@ return function(Ryn)
             and typeof(isfile) == "function"
     end
 
-    -- Clean up any previous Ryn instance on re-execution in Potassium
+    local function sweepOrphanedVisuals()
+        -- Remove any leftover Ryn ScreenGuis in gethui / CoreGui / PlayerGui
+        local guiRoots = {}
+        local hui = getGuiParent()
+        if hui then table.insert(guiRoots, hui) end
+        if CoreGui and CoreGui ~= hui then table.insert(guiRoots, CoreGui) end
+        local pg = LocalPlayer and LocalPlayer:FindFirstChild("PlayerGui")
+        if pg and pg ~= hui then table.insert(guiRoots, pg) end
+
+        for _, root in ipairs(guiRoots) do
+            for _, child in ipairs(root:GetChildren()) do
+                if child:IsA("ScreenGui") and string.sub(child.Name, 1, 11) == "RynPixelUI_" then
+                    pcall(function() child:Destroy() end)
+                end
+            end
+        end
+
+        -- Remove any leftover 3D/world visuals added by Ryn in CurrentCamera or Workspace
+        local cam = workspace.CurrentCamera
+        if cam then
+            for _, child in ipairs(cam:GetChildren()) do
+                if child.Name == "RynWeaponVisuals3D" or child.Name == "RynArsenalVisuals" or string.sub(child.Name, 1, 3) == "Ryn" then
+                    pcall(function() child:Destroy() end)
+                end
+            end
+        end
+
+        for _, desc in ipairs(workspace:GetDescendants()) do
+            local n = desc.Name
+            if n == "RynSH_HL" or n == "RynSH_BB" or n == "RynTargetHighlight" or n == "RynDesyncGhost" or string.sub(n, 1, 7) == "RynCham" then
+                pcall(function() desc:Destroy() end)
+            end
+        end
+    end
+
+    -- Clean up any previous Ryn instance & orphaned visuals on re-execution in Potassium
     if typeof(getgenv) == "function" then
         local env = getgenv()
         if env and env.__RYN_INSTANCE and typeof(env.__RYN_INSTANCE.Unload) == "function" then
@@ -66,9 +101,12 @@ return function(Ryn)
                 env.__RYN_INSTANCE:Unload()
             end)
         end
+        pcall(sweepOrphanedVisuals)
         if env then
             env.__RYN_INSTANCE = Ryn
         end
+    else
+        pcall(sweepOrphanedVisuals)
     end
 
     Ryn._Services = {

@@ -237,10 +237,24 @@ return function(Ryn)
         end
     end))
 
+    Ryn._CleanupCallbacks = Ryn._CleanupCallbacks or {}
+
+    local function onUnload(fn)
+        if type(fn) == "function" then
+            table.insert(Ryn._CleanupCallbacks, fn)
+        end
+    end
+
     function Ryn:Unload()
         if self._Unloaded then return end
         self._Unloaded = true
         closeActivePopup()
+        if self._CleanupCallbacks then
+            for i = #self._CleanupCallbacks, 1, -1 do
+                pcall(self._CleanupCallbacks[i])
+            end
+            table.clear(self._CleanupCallbacks)
+        end
         for _, conn in ipairs(self._Connections) do
             pcall(function()
                 conn:Disconnect()
@@ -251,9 +265,18 @@ return function(Ryn)
         if RootGui and RootGui.Parent then
             RootGui:Destroy()
         end
+        local cam = workspace.CurrentCamera
+        if cam then
+            for _, child in ipairs(cam:GetChildren()) do
+                if child.Name == "RynWeaponVisuals3D" or string.sub(child.Name, 1, 3) == "Ryn" then
+                    pcall(function() child:Destroy() end)
+                end
+            end
+        end
     end
 
     Ryn._Internal.track = track
+    Ryn._Internal.onUnload = onUnload
     Ryn._Internal.create = create
     Ryn._Internal.tween = tween
     Ryn._Internal.bindTheme = bindTheme
