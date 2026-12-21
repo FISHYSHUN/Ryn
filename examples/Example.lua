@@ -1342,6 +1342,81 @@ if Ryn.SpinAndHide then
     })
 end
 
+if Ryn.DeathOrder then
+    -- ============================================================================
+    -- TAB 6D: DEATH ORDER GAME (Game-Specific Mods — loaded only in Death Order)
+    -- ============================================================================
+    local DeathTab = Window:AddTab({ Name = "Death Order", Icon = "Shield" })
+    DeathTab:SetBadge("GAME", "Accent")
+
+    local DeathEsp = DeathTab:AddSection({ Name = "Hazards & Role ESP", Side = "Left" })
+    DeathEsp:AddToggle({
+        Name = "BearTrap 2D ESP",
+        Flag = "DOBearTrapESP",
+        Default = false,
+        Callback = function(v) Ryn.DeathOrder:Set("BearTrapESP", v) end,
+    })
+    DeathEsp:AddToggle({
+        Name = "Anti-BearTrap (No Touch)",
+        Flag = "DOAntiTrap",
+        Default = false,
+        Callback = function(v) Ryn.DeathOrder:Set("AntiBearTrap", v) end,
+    })
+    DeathEsp:AddToggle({
+        Name = "Armed / Bomb ESP",
+        Flag = "DOThreatESP",
+        Default = false,
+        Callback = function(v) Ryn.DeathOrder:Set("ThreatESP", v) end,
+    })
+    DeathEsp:AddToggle({
+        Name = "Player Lives ESP",
+        Flag = "DOLivesESP",
+        Default = false,
+        Callback = function(v) Ryn.DeathOrder:Set("PlayerLivesESP", v) end,
+    })
+    DeathEsp:AddToggle({
+        Name = "Simon Says Alert",
+        Flag = "DOSimonAlert",
+        Default = false,
+        Callback = function(v) Ryn.DeathOrder:Set("SimonAlert", v) end,
+    })
+
+    local DeathAssist = DeathTab:AddSection({ Name = "Assists & Teleports", Side = "Right" })
+    DeathAssist:AddToggle({
+        Name = "Instant Interact (0s Hold)",
+        Flag = "DOInstantInteract",
+        Default = false,
+        Callback = function(v) Ryn.DeathOrder:Set("InstantInteract", v) end,
+    })
+    DeathAssist:AddToggle({
+        Name = "Auto Sprint",
+        Flag = "DOAutoSprint",
+        Default = false,
+        Callback = function(v) Ryn.DeathOrder:Set("AutoSprint", v) end,
+    })
+    DeathAssist:AddToggle({
+        Name = "No Shake & HurtFX",
+        Flag = "DONoShake",
+        Default = false,
+        Callback = function(v) Ryn.DeathOrder:Set("NoShakeAndHurt", v) end,
+    })
+    DeathAssist:AddButton({
+        Name = "TP to Assigned Cell",
+        Callback = function() Ryn.DeathOrder:TeleportToAssignedCell() end,
+    })
+    DeathAssist:AddButton({
+        Name = "TP to Obby Finish",
+        Callback = function() Ryn.DeathOrder:TeleportToObbyEnd() end,
+    })
+    DeathAssist:AddButton({
+        Name = "Restore All",
+        Callback = function()
+            Ryn.DeathOrder:RestoreAll()
+            Ryn:Notify({ Title = "Death Order", Content = "Restored traps and prompts.", Type = "Info", Duration = 2 })
+        end,
+    })
+end
+
 -- ============================================================================
 -- TAB 7: SETTINGS & CONFIGS
 -- ============================================================================

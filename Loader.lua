@@ -85,6 +85,12 @@ local GAME_MODULES = {
         GameIds = { [10775439496] = true },
         PlaceIds = { [122378709558996] = true },
     },
+    {
+        Path = "src/Features/DeathOrder.lua",
+        Name = "DeathOrder",
+        GameIds = { [6324644175] = true },
+        PlaceIds = { [97367341645905] = true },
+    },
 }
 
 local ModuleCache = {}
