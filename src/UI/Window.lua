@@ -2262,11 +2262,24 @@ return function(Ryn)
             end
         end
 
+        local animVisId = 0
         function Window:SetVisible(state)
-            self.Visible = state
-            winOuter.Visible = state
-            if not state then
+            self.Visible = state == true
+            animVisId += 1
+            local myId = animVisId
+            if self.Visible then
+                winOuter.Size = UDim2.fromOffset(self.FullSize.X.Offset, 8)
+                winOuter.Visible = true
+                tween(winOuter, 0.12, { Size = self.FullSize }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+            else
                 closeActivePopup()
+                tween(winOuter, 0.1, { Size = UDim2.fromOffset(self.FullSize.X.Offset, 8) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+                task.delay(0.1, function()
+                    if animVisId == myId and not self.Visible and winOuter and winOuter.Parent then
+                        winOuter.Visible = false
+                        winOuter.Size = self.FullSize
+                    end
+                end)
             end
         end
 
@@ -2469,6 +2482,12 @@ return function(Ryn)
             local function setActive(active)
                 tabWrap.Visible = active
                 tabLeftAccent.Visible = active
+                if active then
+                    tabLeftAccent.Size = UDim2.new(0, 2, 0, 0)
+                    tween(tabLeftAccent, 0.12, { Size = UDim2.new(0, 2, 1, 0) })
+                    tabWrap.Position = UDim2.fromOffset(-8, 0)
+                    tween(tabWrap, 0.12, { Position = UDim2.fromOffset(0, 0) })
+                end
                 if tabGrad then
                     tabGrad.Enabled = active
                 end
@@ -2517,7 +2536,9 @@ return function(Ryn)
 
             function Tab:Open()
                 self.OpenState = true
+                tabBtn.Size = UDim2.fromOffset(34, 0)
                 tabBtn.Visible = true
+                tween(tabBtn, 0.1, { Size = UDim2.fromOffset(34, 30) })
                 self:Select()
             end
 

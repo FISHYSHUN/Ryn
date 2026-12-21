@@ -54,7 +54,12 @@ return function(Ryn)
             end
         end
         if toastFrame.Parent then
-            toastFrame:Destroy()
+            tween(toastFrame, 0.12, { Size = UDim2.fromOffset(300, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+            task.delay(0.12, function()
+                if toastFrame and toastFrame.Parent then
+                    toastFrame:Destroy()
+                end
+            end)
         end
     end
 
@@ -104,11 +109,14 @@ return function(Ryn)
 
         local outer, body, inner = createPixelBox(NotifyContainer, {
             Name = "Toast",
-            Size = UDim2.fromOffset(300, 62),
+            Size = UDim2.fromOffset(300, 0),
+            ClipsDescendants = true,
             ZIndex = 91,
         }, "OuterBorder", accentKey, "WindowBg")
         outer.LayoutOrder = toastCounter
         table.insert(activeToasts, outer)
+
+        tween(outer, 0.14, { Size = UDim2.fromOffset(300, 62) }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
         local bar = create("Frame", {
             BorderSizePixel = 0,
