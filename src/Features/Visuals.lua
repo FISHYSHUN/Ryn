@@ -522,9 +522,13 @@ return function(Ryn)
         end
 
         local hum = char:FindFirstChildOfClass("Humanoid")
-        local root = char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart
+        local root = char:FindFirstChild("HumanoidRootPart")
+            or char:FindFirstChild("UpperTorso")
+            or char:FindFirstChild("Torso")
+            or char.PrimaryPart
+            or char:FindFirstChildWhichIsA("BasePart")
         local head = char:FindFirstChild("Head")
-        if not hum or not root or hum.Health <= 0 then
+        if not root or (hum and hum.Health <= 0) then
             hideEntry(entry)
             return
         end
@@ -874,15 +878,31 @@ return function(Ryn)
     end
 
     local wasAnyEsp = false
+    local wasAnyWorld = false
     trackLocal(RunService.RenderStepped:Connect(function()
         if Ryn._Unloaded then
             Visuals:Destroy()
             return
         end
-        if State.Fullbright or State.WorldAmbience or State.NoFog or State.CameraFOVEnabled then
+        local anyWorld = State.FullbrightEnabled or State.AmbienceEnabled or State.NoFog or State.FOVEnabled
+        if anyWorld then
+            wasAnyWorld = true
+            applyWorldAndCamera()
+        elseif wasAnyWorld then
+            wasAnyWorld = false
             applyWorldAndCamera()
         end
-        local anyEsp = State.BoxESP or State.NameTags or State.HealthBar or State.Tracers or State.LookRay or State.Skeleton or State.Chams or State.OutOfFOVArrows
+
+        local anyEsp = State.BoxEnabled
+            or State.NameEnabled
+            or State.DistanceEnabled
+            or State.WeaponEnabled
+            or State.HealthBarEnabled
+            or State.TracerEnabled
+            or State.LookRayEnabled
+            or State.SkeletonEnabled
+            or State.ChamsEnabled
+            or State.OOFArrowsEnabled
         if not anyEsp then
             if wasAnyEsp then
                 wasAnyEsp = false
