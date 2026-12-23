@@ -1431,22 +1431,28 @@ local ConfigListDropdown = ConfigSec:AddDropdown({
 ConfigSec:AddButton({
     Name = "Save Config",
     Callback = function()
-        local name = Ryn.Flags.ConfigName or "default"
-        Ryn:SaveConfig("RynConfigs", name)
-        ConfigListDropdown:Refresh(Ryn:ListConfigs("RynConfigs"))
+        local name = (Ryn.Flags.ConfigName and Ryn.Flags.ConfigName ~= "" and Ryn.Flags.ConfigName) or "default"
+        if Ryn:SaveConfig("RynConfigs", name) then
+            ConfigListDropdown:Refresh(Ryn:ListConfigs("RynConfigs"))
+            ConfigListDropdown:Set(name, true)
+        end
     end,
 })
 ConfigSec:AddButton({
     Name = "Load Selected",
     Callback = function()
-        local name = Ryn.Flags.SelectedConfig or Ryn.Flags.ConfigName or "default"
+        local sel = Ryn.Flags.SelectedConfig
+        local typed = Ryn.Flags.ConfigName
+        local name = (sel and sel ~= "" and sel) or (typed and typed ~= "" and typed) or "default"
         Ryn:LoadConfig("RynConfigs", name)
     end,
 })
 ConfigSec:AddButton({
     Name = "Delete Selected",
     Callback = function()
-        local name = Ryn.Flags.SelectedConfig or Ryn.Flags.ConfigName or "default"
+        local sel = Ryn.Flags.SelectedConfig
+        local typed = Ryn.Flags.ConfigName
+        local name = (sel and sel ~= "" and sel) or (typed and typed ~= "" and typed) or "default"
         if Ryn:DeleteConfig("RynConfigs", name) then
             ConfigListDropdown:Refresh(Ryn:ListConfigs("RynConfigs"))
         end
@@ -1455,13 +1461,17 @@ ConfigSec:AddButton({
 ConfigSec:AddButton({
     Name = "Set AutoLoad",
     Callback = function()
-        local name = Ryn.Flags.SelectedConfig or Ryn.Flags.ConfigName or "default"
+        local sel = Ryn.Flags.SelectedConfig
+        local typed = Ryn.Flags.ConfigName
+        local name = (sel and sel ~= "" and sel) or (typed and typed ~= "" and typed) or "default"
         Ryn:SetAutoLoad("RynConfigs", name)
     end,
 })
 
 CoreStatus:SetStatus("Ready", "Success")
 WarmupBar:Set(100, 100, "100%")
+
+Ryn:LoadAutoLoad("RynConfigs")
 
 Ryn:Notify({
     Title = "Ryn Loaded",

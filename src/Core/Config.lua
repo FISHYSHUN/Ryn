@@ -1,7 +1,9 @@
 --[[
     Ryn UI Library - Config Manager (Potassium Filesystem)
-    Provides Ryn:SaveConfig(folder, name) and Ryn:LoadConfig(folder, name)
-    with Color3 and Enum.KeyCode serialization.
+    Provides Ryn:SaveConfig(folder, name), Ryn:LoadConfig(folder, name),
+    Ryn:ListConfigs(folder), Ryn:DeleteConfig(folder, name),
+    Ryn:SetAutoLoad(folder, name), and Ryn:LoadAutoLoad(folder)
+    with Color3, Enum.KeyCode / UserInputType, Keybind Mode, and Multi-Dropdown support.
 ]]
 
 return function(Ryn)
@@ -9,58 +11,135 @@ return function(Ryn)
     local HttpService = Services.HttpService
     local hasFS = Services.hasFS
 
+    local IGNORED_FLAGS = {
+        ConfigName = true,
+        SelectedConfig = true,
+    }
+
+    local function sanitizeName(name)
+        local s = tostring(name or ""):gsub("[\\/:*?\"<>|]", ""):match("^%s*(.-)%s*$")
+        if not s or s == "" then
+            return "default"
+        end
+        if s:sub(-5):lower() == ".json" then
+            s = s:sub(1, -6)
+        end
+        return s ~= "" and s or "default"
+    end
+
+    local function ensureFolder(folder)
+        if typeof(isfolder) == "function" and typeof(makefolder) == "function" then
+            local okExists, exists = pcall(isfolder, folder)
+            if okExists and not exists then
+                pcall(makefolder, folder)
+            end
+        end
+    end
+
     function Ryn:SaveConfig(folder, name)
         if not hasFS() then
             self:Notify({ Title = "Config", Content = "Filesystem API unavailable.", Type = "Warning" })
             return false
         end
         folder = folder or "RynConfigs"
-        name = name or "default"
-        if typeof(isfolder) == "function" and typeof(makefolder) == "function" and not isfolder(folder) then
-            makefolder(folder)
-        end
+        name = sanitizeName(name)
+        ensureFolder(folder)
 
         local payload = {}
         for flag, opt in pairs(self.Options) do
-            if opt.Type == "ColorPicker" then
-                payload[flag] = { __color = opt.Value:ToHex() }
-            elseif opt.Type == "Keybind" then
-                payload[flag] = { __keycode = opt.Value.Name }
-            else
-                payload[flag] = opt.Value
+            if not IGNORED_FLAGS[flag] and type(opt) == "table" then
+                if opt.Type == "ColorPicker" and typeof(opt.Value) == "Color3" then
+                    payload[flag] = { __color = opt.Value:ToHex() }
+                elseif opt.Type == "Keybind" then
+                    local keyName = "None"
+                    local enumKind = "KeyCode"
+                    if typeof(opt.Value) == "EnumItem" then
+                        keyName = opt.Value.Name
+                        if opt.Value.EnumType == Enum.UserInputType then
+                            enumKind = "UserInputType"
+                        end
+                    end
+                    payload[flag] = {
+                        __keycode = keyName,
+                        __enum = enumKind,
+                        __mode = opt.Mode,
+                    }
+                elseif type(opt.Value) == "boolean" or type(opt.Value) == "number" or type(opt.Value) == "string" then
+                    payload[flag] = opt.Value
+                elseif type(opt.Value) == "table" then
+                    local copy = {}
+                    for k, v in pairs(opt.Value) do
+                        if (type(k) == "string" or type(k) == "number") and (type(v) == "boolean" or type(v) == "number" or type(v) == "string") then
+                            copy[tostring(k)] = v
+                        end
+                    end
+                    payload[flag] = copy
+                end
             end
         end
 
-        local ok, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
-        if not ok then return false end
-        writefile(folder .. "/" .. name .. ".json", encoded)
+        local okEnc, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
+        if not okEnc or type(encoded) ~= "string" then
+            self:Notify({ Title = "Config Error", Content = "Failed to encode config.", Type = "Danger" })
+            return false
+        end
+
+        local path = folder .. "/" .. name .. ".json"
+        local okWrite, writeErr = pcall(writefile, path, encoded)
+        if not okWrite then
+            self:Notify({ Title = "Config Error", Content = tostring(writeErr), Type = "Danger" })
+            return false
+        end
+
         self:Notify({ Title = "Config Saved", Content = name .. ".json", Type = "Success" })
         return true
     end
 
     function Ryn:LoadConfig(folder, name)
-        if not hasFS() then return false end
+        if not hasFS() then
+            self:Notify({ Title = "Config", Content = "Filesystem API unavailable.", Type = "Warning" })
+            return false
+        end
         folder = folder or "RynConfigs"
-        name = name or "default"
+        name = sanitizeName(name)
         local path = folder .. "/" .. name .. ".json"
-        if not isfile(path) then
+        local okExists, exists = pcall(isfile, path)
+        if not okExists or not exists then
             self:Notify({ Title = "Config", Content = "File not found: " .. name, Type = "Warning" })
             return false
         end
 
-        local ok, decoded = pcall(HttpService.JSONDecode, HttpService, readfile(path))
-        if not ok or type(decoded) ~= "table" then return false end
+        local okRead, raw = pcall(readfile, path)
+        if not okRead or type(raw) ~= "string" then
+            self:Notify({ Title = "Config Error", Content = "Failed to read: " .. name, Type = "Danger" })
+            return false
+        end
+
+        local okDec, decoded = pcall(HttpService.JSONDecode, HttpService, raw)
+        if not okDec or type(decoded) ~= "table" then
+            self:Notify({ Title = "Config Error", Content = "Invalid JSON in: " .. name, Type = "Danger" })
+            return false
+        end
 
         for flag, val in pairs(decoded) do
-            local opt = self.Options[flag]
-            if opt and opt.Set then
-                if type(val) == "table" and val.__color then
-                    opt:Set(Color3.fromHex(val.__color))
-                elseif type(val) == "table" and val.__keycode then
-                    local kc = Enum.KeyCode[val.__keycode]
-                    if kc then opt:Set(kc) end
-                else
-                    opt:Set(val)
+            if not IGNORED_FLAGS[flag] then
+                local opt = self.Options[flag]
+                if opt and opt.Set then
+                    pcall(function()
+                        if type(val) == "table" and val.__color then
+                            opt:Set(Color3.fromHex(val.__color))
+                        elseif type(val) == "table" and val.__keycode then
+                            local enumTbl = (val.__enum == "UserInputType") and Enum.UserInputType or Enum.KeyCode
+                            local okEnum, kc = pcall(function() return enumTbl[val.__keycode] end)
+                            if okEnum and kc then
+                                opt:Set(kc, val.__mode)
+                            elseif val.__mode then
+                                opt:Set(nil, val.__mode)
+                            end
+                        else
+                            opt:Set(val)
+                        end
+                    end)
                 end
             end
         end
@@ -74,7 +153,8 @@ return function(Ryn)
         if typeof(listfiles) ~= "function" or typeof(isfolder) ~= "function" then
             return {}
         end
-        if not isfolder(folder) then
+        local okFolder, folderExists = pcall(isfolder, folder)
+        if not okFolder or not folderExists then
             return {}
         end
 
@@ -87,7 +167,7 @@ return function(Ryn)
         for _, filePath in ipairs(files) do
             local normalized = tostring(filePath):gsub("\\", "/")
             local fileName = normalized:match("([^/]+)$")
-            if fileName and fileName:sub(-5) == ".json" then
+            if fileName and fileName:sub(-5):lower() == ".json" then
                 table.insert(configs, fileName:sub(1, -6))
             end
         end
@@ -100,9 +180,10 @@ return function(Ryn)
             return false
         end
         folder = folder or "RynConfigs"
-        name = name or "default"
+        name = sanitizeName(name)
         local path = folder .. "/" .. name .. ".json"
-        if not isfile(path) then
+        local okExists, exists = pcall(isfile, path)
+        if not okExists or not exists then
             self:Notify({ Title = "Config", Content = "File not found: " .. name, Type = "Warning" })
             return false
         end
@@ -118,20 +199,24 @@ return function(Ryn)
             return false
         end
         folder = folder or "RynConfigs"
-        if typeof(isfolder) == "function" and typeof(makefolder) == "function" and not isfolder(folder) then
-            makefolder(folder)
-        end
+        ensureFolder(folder)
         local autoPath = folder .. "/_autoload.txt"
         if not name or name == "" then
-            if typeof(delfile) == "function" and isfile(autoPath) then
-                pcall(delfile, autoPath)
+            if typeof(delfile) == "function" then
+                local okExists, exists = pcall(isfile, autoPath)
+                if okExists and exists then
+                    pcall(delfile, autoPath)
+                end
             end
             self:Notify({ Title = "AutoLoad", Content = "Cleared.", Type = "Info" })
             return true
         end
-        writefile(autoPath, tostring(name))
-        self:Notify({ Title = "AutoLoad Set", Content = tostring(name), Type = "Success" })
-        return true
+        local clean = sanitizeName(name)
+        local okWrite = pcall(writefile, autoPath, clean)
+        if okWrite then
+            self:Notify({ Title = "AutoLoad Set", Content = clean, Type = "Success" })
+        end
+        return okWrite
     end
 
     function Ryn:LoadAutoLoad(folder)
@@ -140,7 +225,8 @@ return function(Ryn)
         end
         folder = folder or "RynConfigs"
         local autoPath = folder .. "/_autoload.txt"
-        if not isfile(autoPath) then
+        local okExists, exists = pcall(isfile, autoPath)
+        if not okExists or not exists then
             return false
         end
         local ok, raw = pcall(readfile, autoPath)
