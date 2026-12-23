@@ -1881,6 +1881,14 @@ return function(Ryn)
     -- WINDOW CREATION
     -- ========================================================================
 
+    function Ryn:UnbindAll()
+        for flag, opt in pairs(self.Options) do
+            if opt and opt.Type == "Keybind" and flag ~= "MenuToggleKey" and opt.Set then
+                opt:Set(Enum.KeyCode.None)
+            end
+        end
+    end
+
     function Ryn:CreateWindow(cfg)
         cfg = cfg or {}
         local title = cfg.Title or "RYN"

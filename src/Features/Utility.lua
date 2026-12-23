@@ -82,6 +82,7 @@ return function(Ryn)
         FollowDistance = 5,
         AntiSit = false,
         WalkFling = false,
+        GameVolume = 0, -- 0..100% (ignores VoiceChat)
     }
 
     Utility.State = State
@@ -91,6 +92,7 @@ return function(Ryn)
     local savedToolVals = {} -- [Instance] = { PropOrValue }
     local savedHandles = {}  -- [BasePart] = { Size, Transparency, Massless, CanCollide }
     local savedFPS = {}      -- [Instance] = { prop = val }
+    local savedVolumes = {}  -- [Sound] = originalVolume
     local origGlobalShadows = Lighting.GlobalShadows
     local fpsModified = false
     local lastTriggerTime = 0
@@ -721,6 +723,81 @@ return function(Ryn)
         end))
     end
 
+    -- 11. Game Audio Volume Slider (ignores VoiceChat)
+    local VoiceChatService = nil
+    pcall(function() VoiceChatService = Services.getService("VoiceChatService") end)
+    local SoundService = nil
+    pcall(function() SoundService = Services.getService("SoundService") end)
+    local StarterGui = nil
+    pcall(function() StarterGui = Services.getService("StarterGui") end)
+
+    local function isVoiceChatSound(inst)
+        if not inst or not inst:IsA("Sound") then
+            return true
+        end
+        if VoiceChatService and inst:IsDescendantOf(VoiceChatService) then
+            return true
+        end
+        local nameLow = string.lower(inst.Name)
+        if string.find(nameLow, "voice", 1, true) or string.find(nameLow, "vc_", 1, true) then
+            return true
+        end
+        local sg = inst.SoundGroup
+        if sg then
+            local sgLow = string.lower(sg.Name)
+            if string.find(sgLow, "voice", 1, true) then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function applySoundVolume(inst, mult)
+        if isVoiceChatSound(inst) then return end
+        if savedVolumes[inst] == nil then
+            savedVolumes[inst] = inst.Volume
+        end
+        pcall(function()
+            inst.Volume = savedVolumes[inst] * mult
+        end)
+    end
+
+    function Utility:SetGameVolume(pct)
+        local clamped = math.clamp(tonumber(pct) or 0, 0, 100)
+        State.GameVolume = clamped
+        local mult = clamped / 100
+
+        local roots = { workspace, ReplicatedStorage, Players }
+        if SoundService then table.insert(roots, SoundService) end
+        if StarterGui then table.insert(roots, StarterGui) end
+
+        for _, root in ipairs(roots) do
+            if root then
+                for _, desc in ipairs(root:GetDescendants()) do
+                    if desc:IsA("Sound") then
+                        applySoundVolume(desc, mult)
+                    end
+                end
+            end
+        end
+        return self
+    end
+
+    local function restoreGameVolume()
+        for sound, origVol in pairs(savedVolumes) do
+            if sound and sound.Parent then
+                pcall(function() sound.Volume = origVol end)
+            end
+        end
+        table.clear(savedVolumes)
+    end
+
+    trackLocal(game.DescendantAdded:Connect(function(desc)
+        if desc:IsA("Sound") and State.GameVolume < 100 then
+            applySoundVolume(desc, State.GameVolume / 100)
+        end
+    end))
+
     function Utility:Set(keyOrTable, value)
         if type(keyOrTable) == "table" then
             for k, v in pairs(keyOrTable) do
@@ -729,6 +806,8 @@ return function(Ryn)
                         self:SetFPSBoost(v)
                     elseif k == "SpectateTarget" then
                         self:Spectate(v)
+                    elseif k == "GameVolume" then
+                        self:SetGameVolume(v)
                     else
                         State[k] = v
                     end
@@ -739,6 +818,8 @@ return function(Ryn)
                 self:SetFPSBoost(value)
             elseif keyOrTable == "SpectateTarget" then
                 self:Spectate(value)
+            elseif keyOrTable == "GameVolume" then
+                self:SetGameVolume(value)
             else
                 State[keyOrTable] = value
             end
@@ -763,6 +844,7 @@ return function(Ryn)
         restoreToolCooldowns()
         restoreHandles()
         restoreFPSBoost()
+        restoreGameVolume()
         if wasWalkFling then
             wasWalkFling = false
             local char = LocalPlayer and LocalPlayer.Character
@@ -777,5 +859,6 @@ return function(Ryn)
     end
 
     Ryn.Utility = Utility
+    Utility:SetGameVolume(State.GameVolume)
     return Utility
 end

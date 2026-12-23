@@ -143,11 +143,8 @@ local AimToggle = AimMain:AddToggle({
 })
 AimToggle:AddKeybind({
     Flag = "AimKey",
-    Default = Enum.KeyCode.E,
+    Default = Enum.KeyCode.None,
     Mode = "Hold",
-    Callback = function(active)
-        Ryn.Aiming.Config.Enabled = active
-    end,
 })
 
 AimMain:AddDropdown({
@@ -625,9 +622,8 @@ MoveRight:AddToggle({
     Callback = function(v) Ryn.Movement:Set("FlyEnabled", v) end,
 }):AddKeybind({
     Flag = "MoveFlyKey",
-    Default = Enum.KeyCode.F,
+    Default = Enum.KeyCode.None,
     Mode = "Toggle",
-    Callback = function(v) Ryn.Movement:Set("FlyEnabled", v) end,
 })
 MoveRight:AddSlider({
     Name = "Fly Speed",
@@ -1368,6 +1364,26 @@ LayoutSec:AddButton({
                 { Text = "Cancel", Style = "Default" },
             },
         })
+    end,
+})
+LayoutSec:AddSlider({
+    Name = "Game Audio (Ignores VC)",
+    Flag = "GameVolume",
+    Min = 0,
+    Max = 100,
+    Increment = 5,
+    Suffix = "%",
+    Default = 0,
+    Tooltip = "Scales game Sound volume without muting Roblox Voice Chat.",
+    Callback = function(v)
+        Ryn.Utility:Set("GameVolume", v)
+    end,
+})
+LayoutSec:AddButton({
+    Name = "Unbind All Keybinds",
+    Callback = function()
+        Ryn:UnbindAll()
+        Ryn:Notify({ Title = "Keybinds", Content = "Cleared all feature keybinds.", Type = "Info", Duration = 2 })
     end,
 })
 LayoutSec:AddSlider({

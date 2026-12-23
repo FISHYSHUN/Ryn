@@ -44,7 +44,7 @@ return function(Ryn)
 
         -- Dash / Slide Boost
         DashEnabled = false,
-        DashKey = Enum.KeyCode.Q,
+        DashKey = Enum.KeyCode.None,
         DashPower = 85,
         DashCooldown = 0.8,
 
@@ -402,11 +402,19 @@ return function(Ryn)
         if type(keyOrTable) == "table" then
             for k, v in pairs(keyOrTable) do
                 if State[k] ~= nil then
-                    State[k] = v
+                    if type(State[k]) == "boolean" then
+                        State[k] = (v == true)
+                    else
+                        State[k] = v
+                    end
                 end
             end
         elseif type(keyOrTable) == "string" and State[keyOrTable] ~= nil then
-            State[keyOrTable] = value
+            if type(State[keyOrTable]) == "boolean" then
+                State[keyOrTable] = (value == true)
+            else
+                State[keyOrTable] = value
+            end
         end
         return self
     end
