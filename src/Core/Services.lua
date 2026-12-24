@@ -75,6 +75,20 @@ return function(Ryn)
             end
         end
 
+        -- Remove any leftover Drawing objects from previous Ryn runs
+        if typeof(getgenv) == "function" then
+            local env = getgenv()
+            if env and type(env.__RYN_DRAWINGS) == "table" then
+                for _, d in ipairs(env.__RYN_DRAWINGS) do
+                    pcall(function()
+                        d.Visible = false
+                        d:Remove()
+                    end)
+                end
+                table.clear(env.__RYN_DRAWINGS)
+            end
+        end
+
         -- Remove any leftover 3D/world visuals added by Ryn in CurrentCamera or Workspace
         local cam = workspace.CurrentCamera
         if cam then
@@ -86,15 +100,14 @@ return function(Ryn)
         end
 
         for _, child in ipairs(workspace:GetChildren()) do
-            local n = child.Name
-            if n == "RynTargetHighlight" or n == "RynDesyncGhost" or string.sub(n, 1, 7) == "RynCham" then
+            if string.sub(child.Name, 1, 3) == "Ryn" then
                 pcall(function() child:Destroy() end)
             end
         end
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr.Character then
-                for _, c in ipairs(plr.Character:GetChildren()) do
-                    if c.Name == "RynSH_HL" or c.Name == "RynSH_BB" or string.sub(c.Name, 1, 7) == "RynCham" then
+                for _, c in ipairs(plr.Character:GetDescendants()) do
+                    if string.sub(c.Name, 1, 3) == "Ryn" then
                         pcall(function() c:Destroy() end)
                     end
                 end

@@ -417,6 +417,7 @@ return function(Ryn)
     -- Drawing & ScreenGui 2D Fallback Visual Pool
     local function newDrawing(kind, props)
         local obj = Drawing.new(kind)
+        if Ryn._Internal.trackDrawing then Ryn._Internal.trackDrawing(obj) end
         for k, v in pairs(props) do
             obj[k] = v
         end

@@ -325,6 +325,11 @@ return function(Ryn)
     trackLocal(Players.PlayerAdded:Connect(hookDamageTracker))
     trackLocal(Players.PlayerRemoving:Connect(cleanupDamageTracker))
 
+    if Ryn._Internal.onUnload then
+        Ryn._Internal.onUnload(function()
+            Visuals:Destroy()
+        end)
+    end
     if RootGui then
         EspFolder.Parent = RootGui
     end
@@ -374,6 +379,7 @@ return function(Ryn)
         if HAS_DRAWING then
             local ok, obj = pcall(Drawing.new, kind)
             if ok and obj then
+                if Ryn._Internal.trackDrawing then Ryn._Internal.trackDrawing(obj) end
                 if props then
                     for k, v in pairs(props) do
                         pcall(function() obj[k] = v end)
@@ -1974,6 +1980,11 @@ return function(Ryn)
     trackLocal(Players.PlayerAdded:Connect(hookDamageTracker))
     trackLocal(Players.PlayerRemoving:Connect(cleanupDamageTracker))
 
+    if Ryn._Internal.onUnload then
+        Ryn._Internal.onUnload(function()
+            Visuals:Destroy()
+        end)
+    end
     if RootGui then
         trackLocal(RootGui.Destroying:Connect(function()
             Visuals:Destroy()

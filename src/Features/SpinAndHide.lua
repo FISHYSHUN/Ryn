@@ -178,6 +178,7 @@ return function(Ryn)
                     if okL and ln then
                         ln.Thickness = 1.5
                         ln.Visible = false
+                        if Ryn._Internal.trackDrawing then Ryn._Internal.trackDrawing(ln) end
                         corners[i] = ln
                     else
                         okAll = false
@@ -190,6 +191,7 @@ return function(Ryn)
                     txt.Outline = true
                     txt.Size = 13
                     txt.Visible = false
+                    if Ryn._Internal.trackDrawing then Ryn._Internal.trackDrawing(txt) end
                     rec.Corners = corners
                     rec.Label = txt
                 else

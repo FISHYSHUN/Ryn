@@ -496,6 +496,7 @@ return function(Ryn)
                 circle.Filled = false
                 circle.Transparency = 1
                 circle.Visible = false
+                if Ryn._Internal.trackDrawing then Ryn._Internal.trackDrawing(circle) end
                 Aiming._FOVDrawing = circle
 
                 local okLine, line = pcall(Drawing.new, "Line")
@@ -503,6 +504,7 @@ return function(Ryn)
                     line.Thickness = 1.5
                     line.Transparency = 0.85
                     line.Visible = false
+                    if Ryn._Internal.trackDrawing then Ryn._Internal.trackDrawing(line) end
                     Aiming._SnapDrawing = line
                 end
                 return

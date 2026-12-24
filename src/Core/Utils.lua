@@ -247,6 +247,20 @@ return function(Ryn)
         end
     end
 
+    Ryn._Drawings = Ryn._Drawings or {}
+    local function trackDrawing(obj)
+        if not obj then return obj end
+        table.insert(Ryn._Drawings, obj)
+        if typeof(getgenv) == "function" then
+            local env = getgenv()
+            if env then
+                env.__RYN_DRAWINGS = env.__RYN_DRAWINGS or {}
+                table.insert(env.__RYN_DRAWINGS, obj)
+            end
+        end
+        return obj
+    end
+
     function Ryn:Unload()
         if self._Unloaded then return end
         self._Unloaded = true
@@ -273,6 +287,15 @@ return function(Ryn)
         if RootGui and RootGui.Parent then
             RootGui:Destroy()
         end
+        if Ryn._Drawings then
+            for _, d in ipairs(Ryn._Drawings) do
+                pcall(function()
+                    d.Visible = false
+                    d:Remove()
+                end)
+            end
+            table.clear(Ryn._Drawings)
+        end
         local cam = workspace.CurrentCamera
         if cam then
             for _, child in ipairs(cam:GetChildren()) do
@@ -284,6 +307,7 @@ return function(Ryn)
     end
 
     Ryn._Internal.track = track
+    Ryn._Internal.trackDrawing = trackDrawing
     Ryn._Internal.onUnload = onUnload
     Ryn._Internal.create = create
     Ryn._Internal.tween = tween
