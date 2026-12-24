@@ -79,6 +79,11 @@ return function(Ryn)
         end
 
         table.sort(entries, function(a, b)
+            local la = #string.format("[%s] %s", a.Key, a.Name)
+            local lb = #string.format("[%s] %s", b.Key, b.Name)
+            if la ~= lb then
+                return la < lb
+            end
             return a.Name < b.Name
         end)
 
@@ -90,18 +95,21 @@ return function(Ryn)
         local title = tostring(cfg.Title or "KEYBINDS")
         local visible = cfg.Visible ~= false
         local autoSync = cfg.AutoSync ~= false
-        local width = tonumber(cfg.Width) or 220
-        local pos = cfg.Position or UDim2.new(1, -16, 0, 52)
+        local width = tonumber(cfg.Width) or 186
+        local pos = cfg.Position or UDim2.new(1, -16, 0, 44)
         local anchor = cfg.AnchorPoint or Vector2.new(1, 0)
 
         local outer, body = createPixelBox(RootGui, {
             Name = "KeybindList",
             Position = pos,
             AnchorPoint = anchor,
-            Size = UDim2.fromOffset(width, 48),
+            Size = UDim2.fromOffset(width, 40),
             ZIndex = 80,
             Visible = visible,
         }, "OuterBorder", "InnerBorder", "WindowBg")
+        outer.BackgroundTransparency = 0.35
+        if body.Parent then body.Parent.BackgroundTransparency = 0.35 end
+        body.BackgroundTransparency = 0.35
 
         local accentLine = create("Frame", {
             BorderSizePixel = 0,
@@ -114,7 +122,8 @@ return function(Ryn)
             Name = "Header",
             BorderSizePixel = 0,
             Position = UDim2.fromOffset(0, 2),
-            Size = UDim2.new(1, 0, 0, 22),
+            Size = UDim2.new(1, 0, 0, 18),
+            BackgroundTransparency = 0.35,
             ZIndex = 81,
         }, body)
         bindTheme(header, { BackgroundColor3 = "TopBar" })
@@ -125,20 +134,20 @@ return function(Ryn)
 
         local iconHolder = create("Frame", {
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(6, 3),
-            Size = UDim2.fromOffset(16, 16),
+            Position = UDim2.fromOffset(5, 2),
+            Size = UDim2.fromOffset(14, 14),
             ZIndex = 82,
         }, header)
         local iconName = (Ryn.Icons and Ryn.Icons.Bolt) and "Bolt" or "Terminal"
-        renderPixelIcon(iconHolder, iconName, 2, "Accent")
+        renderPixelIcon(iconHolder, iconName, 1.5, "Accent")
 
         local titleLbl = create("TextLabel", {
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(26, 0),
-            Size = UDim2.new(1, -32, 1, 0),
+            Position = UDim2.fromOffset(22, 0),
+            Size = UDim2.new(1, -26, 1, 0),
             Font = PIXEL_FONT,
             Text = title,
-            TextSize = 12,
+            TextSize = 10,
             TextXAlignment = Enum.TextXAlignment.Left,
             ZIndex = 82,
         }, header)
@@ -146,8 +155,9 @@ return function(Ryn)
 
         local headerDivider = create("Frame", {
             BorderSizePixel = 0,
-            Position = UDim2.fromOffset(0, 24),
+            Position = UDim2.fromOffset(0, 20),
             Size = UDim2.new(1, 0, 0, 1),
+            BackgroundTransparency = 0.3,
             ZIndex = 82,
         }, body)
         bindTheme(headerDivider, { BackgroundColor3 = "InnerBorder" })
@@ -155,14 +165,14 @@ return function(Ryn)
         local listHolder = create("Frame", {
             Name = "List",
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(6, 28),
-            Size = UDim2.new(1, -12, 0, 0),
+            Position = UDim2.fromOffset(5, 23),
+            Size = UDim2.new(1, -10, 0, 0),
             ZIndex = 81,
         }, body)
 
         create("UIListLayout", {
             SortOrder = Enum.SortOrder.LayoutOrder,
-            Padding = UDim.new(0, 2),
+            Padding = UDim.new(0, 1),
         }, listHolder)
 
         makeDraggable(header, outer)
@@ -181,16 +191,16 @@ return function(Ryn)
             if count == 0 then
                 local emptyLbl = create("TextLabel", {
                     BackgroundTransparency = 1,
-                    Size = UDim2.new(1, 0, 0, 18),
+                    Size = UDim2.new(1, 0, 0, 15),
                     Font = MONO_FONT,
                     Text = "No active binds",
-                    TextSize = 11,
+                    TextSize = 10,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     ZIndex = 82,
                 }, listHolder)
                 bindTheme(emptyLbl, { TextColor3 = "TextMuted" })
-                listHolder.Size = UDim2.new(1, -12, 0, 18)
-                outer.Size = UDim2.fromOffset(width, 28 + 18 + 8)
+                listHolder.Size = UDim2.new(1, -10, 0, 15)
+                outer.Size = UDim2.fromOffset(width, 23 + 15 + 6)
                 return
             end
 
@@ -203,17 +213,17 @@ return function(Ryn)
                 local row = create("Frame", {
                     Name = "BindRow_" .. tostring(i),
                     BackgroundTransparency = 1,
-                    Size = UDim2.new(1, 0, 0, 18),
+                    Size = UDim2.new(1, 0, 0, 15),
                     LayoutOrder = i,
                     ZIndex = 82,
                 }, listHolder)
 
                 local leftLbl = create("TextLabel", {
                     BackgroundTransparency = 1,
-                    Size = UDim2.new(1, -64, 1, 0),
+                    Size = UDim2.new(1, -54, 1, 0),
                     Font = MONO_FONT,
                     Text = string.format("[%s] %s", keyStr, nameStr),
-                    TextSize = 11,
+                    TextSize = 10,
                     TextTruncate = Enum.TextTruncate.AtEnd,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     ZIndex = 83,
@@ -222,20 +232,20 @@ return function(Ryn)
 
                 local modeLbl = create("TextLabel", {
                     BackgroundTransparency = 1,
-                    Position = UDim2.new(1, -62, 0, 0),
-                    Size = UDim2.fromOffset(62, 18),
+                    Position = UDim2.new(1, -52, 0, 0),
+                    Size = UDim2.fromOffset(52, 15),
                     Font = MONO_FONT,
                     Text = string.format("[%s]", modeStr),
-                    TextSize = 11,
+                    TextSize = 10,
                     TextXAlignment = Enum.TextXAlignment.Right,
                     ZIndex = 83,
                 }, row)
                 bindTheme(modeLbl, { TextColor3 = isActive and "Accent" or "TextMuted" })
             end
 
-            local listHeight = count * 18 + math.max(0, count - 1) * 2
-            listHolder.Size = UDim2.new(1, -12, 0, listHeight)
-            outer.Size = UDim2.fromOffset(width, 28 + listHeight + 8)
+            local listHeight = count * 15 + math.max(0, count - 1) * 1
+            listHolder.Size = UDim2.new(1, -10, 0, listHeight)
+            outer.Size = UDim2.fromOffset(width, 23 + listHeight + 6)
         end
 
         local function buildSignature(entries)
