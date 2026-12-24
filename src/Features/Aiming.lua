@@ -38,9 +38,16 @@ return function(Ryn)
             WallCheck = true,
             ForceFieldCheck = true,
             StickyTarget = false,
+            StickyBreakDist = 60,
+            BoneFallbackEnabled = false,
             SilentHook = false,
+            SilentHitChance = 100,
+            TriggerbotEnabled = false,
+            TriggerbotDelayMs = 40,
+            TriggerbotRange = 500,
             Key = Enum.UserInputType.MouseButton2,
         },
+        _LastTriggerTime = 0,
         _State = {
             Target = nil,
             TargetName = "None",
@@ -354,7 +361,7 @@ return function(Ryn)
         local mousePos = getMouseLocation()
         local maxFOV = self.Config.FOV or 140
 
-        local function evaluatePlayer(player)
+        local function evaluatePlayer(player, allowStickyMargin)
             local character, humanoid = isValidCharacter(player)
             if not character then
                 return nil
@@ -363,6 +370,22 @@ return function(Ryn)
             if not part then
                 return nil
             end
+            if self.Config.WallCheck and not self:IsVisible(origin, part) then
+                local foundFallback = false
+                if self.Config.BoneFallbackEnabled and self.Config.TargetPart == "Head" then
+                    for _, fbName in ipairs(TORSO_PARTS) do
+                        local fbPart = character:FindFirstChild(fbName)
+                        if fbPart and fbPart:IsA("BasePart") and self:IsVisible(origin, fbPart) then
+                            part = fbPart
+                            foundFallback = true
+                            break
+                        end
+                    end
+                end
+                if not foundFallback then
+                    return nil
+                end
+            end
             local predicted = self:GetPredictedPosition(part) or part.Position
             local vp, onScreen = cam:WorldToViewportPoint(predicted)
             if not onScreen or vp.Z <= 0 then
@@ -370,10 +393,8 @@ return function(Ryn)
             end
             local screenPos = Vector2.new(vp.X, vp.Y)
             local fovDist = (screenPos - mousePos).Magnitude
-            if fovDist > maxFOV then
-                return nil
-            end
-            if self.Config.WallCheck and not self:IsVisible(origin, part) then
+            local effectiveFOV = allowStickyMargin and (maxFOV + (self.Config.StickyBreakDist or 0)) or maxFOV
+            if fovDist > effectiveFOV then
                 return nil
             end
             local worldDist = (part.Position - origin).Magnitude
@@ -395,7 +416,7 @@ return function(Ryn)
         end
 
         if self.Config.StickyTarget and self._StickyPlayer then
-            local sticky = evaluatePlayer(self._StickyPlayer)
+            local sticky = evaluatePlayer(self._StickyPlayer, true)
             if sticky then
                 return sticky.player, sticky.part, sticky.screenPos, sticky.distance
             end
@@ -583,10 +604,13 @@ return function(Ryn)
                     if method == "Raycast" then
                         local origin, direction, params = ...
                         if typeof(origin) == "Vector3" and typeof(direction) == "Vector3" then
-                            local delta = Aiming._State.AimPosition - origin
-                            if delta.Magnitude > 0.001 then
-                                local newDir = delta.Unit * direction.Magnitude
-                                return orig(self, origin, newDir, params)
+                            local chance = tonumber(Aiming.Config.SilentHitChance) or 100
+                            if chance >= 100 or math.random(1, 100) <= chance then
+                                local delta = Aiming._State.AimPosition - origin
+                                if delta.Magnitude > 0.001 then
+                                    local newDir = delta.Unit * direction.Magnitude
+                                    return orig(self, origin, newDir, params)
+                                end
                             end
                         end
                     end
@@ -704,11 +728,69 @@ return function(Ryn)
         Aiming._State.Active = false
     end
 
+    local function runTriggerbot(cam)
+        if not Aiming.Config.TriggerbotEnabled or not cam then
+            return
+        end
+        local now = os.clock()
+        local delaySec = math.max(0.01, (tonumber(Aiming.Config.TriggerbotDelayMs) or 40) / 1000)
+        if now - (Aiming._LastTriggerTime or 0) < delaySec then
+            return
+        end
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.IgnoreWater = true
+        local excludes = {}
+        if LocalPlayer and LocalPlayer.Character then
+            table.insert(excludes, LocalPlayer.Character)
+        end
+        local vm = workspace:FindFirstChild("ViewModels")
+        if vm then
+            table.insert(excludes, vm)
+        end
+        params.FilterDescendantsInstances = excludes
+
+        local range = tonumber(Aiming.Config.TriggerbotRange) or 500
+        local result = workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * range, params)
+        if not result or not result.Instance then
+            return
+        end
+
+        local model = result.Instance:FindFirstAncestorOfClass("Model")
+        local hitPlayer = model and Players:GetPlayerFromCharacter(model)
+        if not hitPlayer or hitPlayer == LocalPlayer then
+            return
+        end
+        if Aiming.Config.TeamCheck and LocalPlayer and hitPlayer.Team ~= nil and hitPlayer.Team == LocalPlayer.Team then
+            return
+        end
+        if Aiming.Config.ForceFieldCheck and model:FindFirstChildOfClass("ForceField") then
+            return
+        end
+        local hum = model:FindFirstChildOfClass("Humanoid")
+        if hum and hum.Health <= 0 then
+            return
+        end
+
+        Aiming._LastTriggerTime = now
+        if typeof(mouse1click) == "function" then
+            pcall(mouse1click)
+        elseif typeof(mouse1press) == "function" and typeof(mouse1release) == "function" then
+            pcall(mouse1press)
+            task.delay(0.02, function()
+                pcall(mouse1release)
+            end)
+        end
+    end
+
     local function onRenderStep(dt)
         if Ryn._Unloaded or Aiming._Destroyed then
             Aiming:Destroy()
             return
         end
+
+        local cam = getCamera()
+        runTriggerbot(cam)
 
         local enabled = Aiming.Config.Enabled
         updateFOVVisual(enabled and Aiming.Config.ShowFOV)

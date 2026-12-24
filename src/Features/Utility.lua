@@ -86,6 +86,9 @@ return function(Ryn)
         AutoClickerEnabled = false,
         AutoClickerCPS = 10,
         AutoRespawnEnabled = false,
+        ChatAlertEnabled = false,
+        ChatKeywords = "admin,mod,owner,ban,hack,cheat",
+        InstantPromptEnabled = false,
     }
 
     Utility.State = State
@@ -914,6 +917,82 @@ return function(Ryn)
             end
         end
     end))
+
+    -- 13. Chat Keyword Alert, Instant ProximityPrompt & Teleport to Player
+    local function handleChatAlert(senderName, text)
+        if Ryn._Unloaded or not State.ChatAlertEnabled or type(text) ~= "string" then return end
+        local lower = string.lower(text)
+        local kwStr = tostring(State.ChatKeywords or "")
+        for token in string.gmatch(kwStr, "[^,]+") do
+            local kw = string.lower(token:match("^%s*(.-)%s*$") or "")
+            if kw ~= "" and string.find(lower, kw, 1, true) then
+                if Ryn.Notify then
+                    Ryn:Notify({
+                        Title = "Chat Alert [" .. kw .. "]",
+                        Content = tostring(senderName or "Player") .. ": " .. text,
+                        Type = "Warning",
+                        Duration = 4,
+                    })
+                end
+                break
+            end
+        end
+    end
+
+    pcall(function()
+        local TextChatService = Services.getService("TextChatService")
+        if TextChatService and TextChatService.MessageReceived then
+            trackLocal(TextChatService.MessageReceived:Connect(function(msg)
+                local src = msg.TextSource
+                local sender = src and Players:GetPlayerByUserId(src.UserId)
+                handleChatAlert(sender and sender.Name or "System", msg.Text)
+            end))
+        end
+    end)
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            trackLocal(plr.Chatted:Connect(function(msg)
+                handleChatAlert(plr.Name, msg)
+            end))
+        end
+    end
+    trackLocal(Players.PlayerAdded:Connect(function(plr)
+        if plr ~= LocalPlayer then
+            trackLocal(plr.Chatted:Connect(function(msg)
+                handleChatAlert(plr.Name, msg)
+            end))
+        end
+    end))
+
+    pcall(function()
+        local PPS = Services.getService("ProximityPromptService")
+        if PPS and PPS.PromptButtonHoldBegan then
+            trackLocal(PPS.PromptButtonHoldBegan:Connect(function(prompt)
+                if not Ryn._Unloaded and State.InstantPromptEnabled and prompt then
+                    if typeof(fireproximityprompt) == "function" then
+                        pcall(fireproximityprompt, prompt)
+                    else
+                        pcall(function() prompt.HoldDuration = 0 end)
+                    end
+                end
+            end))
+        end
+    end)
+
+    function Utility:TeleportToPlayer(target)
+        local plr = resolvePlayer(target)
+        local myChar = LocalPlayer and LocalPlayer.Character
+        local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar.PrimaryPart)
+        local tChar = plr and plr.Character
+        local tRoot = tChar and (tChar:FindFirstChild("HumanoidRootPart") or tChar.PrimaryPart)
+        if myRoot and tRoot then
+            myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, 3)
+            myRoot.AssemblyLinearVelocity = Vector3.zero
+            return true
+        end
+        return false
+    end
 
     function Utility:Set(keyOrTable, value)
         if type(keyOrTable) == "table" then

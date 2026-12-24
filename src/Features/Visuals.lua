@@ -126,6 +126,15 @@ return function(Ryn)
         -- 13. Local PointLight Aura
         LocalLightEnabled = false,
         LocalLightRange = 36,
+
+        -- 14. Fog Override, Speed Tag & Head Dot
+        FogOverrideEnabled = false,
+        FogEnd = 250,
+        FogColor = Color3.fromRGB(160, 175, 200),
+        SpeedTagEnabled = false,
+        HeadDotEnabled = false,
+        HeadDotColor = Color3.fromRGB(255, 95, 115),
+        HeadDotRadius = 3,
     }
 
     Visuals.State = State
@@ -145,6 +154,7 @@ return function(Ryn)
         OutdoorAmbient = Lighting.OutdoorAmbient,
         FogEnd = Lighting.FogEnd,
         FogStart = Lighting.FogStart,
+        FogColor = Lighting.FogColor,
         GlobalShadows = Lighting.GlobalShadows,
     }
     local lightingModified = false
@@ -338,6 +348,7 @@ return function(Ryn)
     end
 
     local function hideEntry(entry)
+        if entry.HeadDotGui then entry.HeadDotGui.Visible = false end
         if entry.UsingDrawing then
             if entry.Box then entry.Box.Visible = false end
             if entry.BoxFill then entry.BoxFill.Visible = false end
@@ -471,6 +482,9 @@ return function(Ryn)
             Lighting.OutdoorAmbient = origLighting.OutdoorAmbient
             Lighting.FogEnd = origLighting.FogEnd
             Lighting.FogStart = origLighting.FogStart
+            if origLighting.FogColor then
+                Lighting.FogColor = origLighting.FogColor
+            end
             Lighting.GlobalShadows = origLighting.GlobalShadows
         end)
         lightingModified = false
@@ -505,7 +519,16 @@ return function(Ryn)
             if State.NoFog then
                 Lighting.FogEnd = 1e6
                 Lighting.FogStart = 1e6
+            elseif State.FogOverrideEnabled then
+                Lighting.FogStart = 0
+                Lighting.FogEnd = State.FogEnd or 250
+                Lighting.FogColor = State.FogColor or Color3.fromRGB(160, 175, 200)
             end
+        elseif State.FogOverrideEnabled then
+            lightingModified = true
+            Lighting.FogStart = 0
+            Lighting.FogEnd = State.FogEnd or 250
+            Lighting.FogColor = State.FogColor or Color3.fromRGB(160, 175, 200)
         elseif lightingModified then
             restoreLighting()
         end
@@ -727,7 +750,7 @@ return function(Ryn)
         end
 
         -- 2. Name + Distance + Weapon Tags
-        if State.NameEnabled or State.DistanceEnabled or State.WeaponEnabled then
+        if State.NameEnabled or State.DistanceEnabled or State.WeaponEnabled or State.SpeedTagEnabled then
             local parts = {}
             if State.NameEnabled then
                 table.insert(parts, State.ShowDisplayName and player.DisplayName or player.Name)
@@ -740,6 +763,10 @@ return function(Ryn)
                 if wName then
                     table.insert(parts, "(" .. wName .. ")")
                 end
+            end
+            if State.SpeedTagEnabled then
+                local spd = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z).Magnitude
+                table.insert(parts, string.format("[%dst/s]", math.floor(spd + 0.5)))
             end
             local text = table.concat(parts, " ")
             if entry.UsingDrawing then
@@ -888,6 +915,30 @@ return function(Ryn)
             for _, b in ipairs(entry.Bones) do
                 if b then b.Visible = false end
             end
+        end
+
+        -- Head Dot
+        if State.HeadDotEnabled and head then
+            local h2, hVis = cam:WorldToViewportPoint(head.Position)
+            if hVis and h2.Z > 0 then
+                if not entry.HeadDotGui then
+                    local dot = Instance.new("Frame")
+                    dot.Name = "RynHeadDot"
+                    dot.BorderSizePixel = 0
+                    dot.ZIndex = 92
+                    dot.Parent = EspFolder
+                    entry.HeadDotGui = dot
+                end
+                local r = math.max(2, State.HeadDotRadius or 3)
+                entry.HeadDotGui.Position = UDim2.fromOffset(h2.X - r, h2.Y - r)
+                entry.HeadDotGui.Size = UDim2.fromOffset(r * 2, r * 2)
+                entry.HeadDotGui.BackgroundColor3 = State.HeadDotColor or Color3.fromRGB(255, 95, 115)
+                entry.HeadDotGui.Visible = true
+            elseif entry.HeadDotGui then
+                entry.HeadDotGui.Visible = false
+            end
+        elseif entry.HeadDotGui then
+            entry.HeadDotGui.Visible = false
         end
     end
 

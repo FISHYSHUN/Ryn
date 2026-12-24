@@ -208,6 +208,70 @@ AimTuning:AddToggle({
         Ryn.Aiming.Config.SilentHook = v
     end,
 })
+AimTuning:AddSlider({
+    Name = "Silent Hit Chance",
+    Flag = "AimSilentHitChance",
+    Min = 1,
+    Max = 100,
+    Increment = 1,
+    Suffix = "%",
+    Default = 100,
+    Callback = function(v)
+        Ryn.Aiming.Config.SilentHitChance = v
+    end,
+})
+AimTuning:AddToggle({
+    Name = "Bone Priority Fallback",
+    Flag = "AimBoneFallback",
+    Default = false,
+    Callback = function(v)
+        Ryn.Aiming.Config.BoneFallbackEnabled = v
+    end,
+})
+AimTuning:AddSlider({
+    Name = "Sticky Break Margin",
+    Flag = "AimStickyBreakDist",
+    Min = 0,
+    Max = 200,
+    Increment = 5,
+    Suffix = "px",
+    Default = 60,
+    Callback = function(v)
+        Ryn.Aiming.Config.StickyBreakDist = v
+    end,
+})
+AimTuning:AddToggle({
+    Name = "Triggerbot",
+    Flag = "AimTriggerbot",
+    Default = false,
+    Callback = function(v)
+        Ryn.Aiming.Config.TriggerbotEnabled = v
+    end,
+})
+AimTuning:AddSlider({
+    Name = "Triggerbot Delay",
+    Flag = "AimTriggerDelay",
+    Min = 10,
+    Max = 300,
+    Increment = 5,
+    Suffix = "ms",
+    Default = 40,
+    Callback = function(v)
+        Ryn.Aiming.Config.TriggerbotDelayMs = v
+    end,
+})
+AimTuning:AddSlider({
+    Name = "Triggerbot Range",
+    Flag = "AimTriggerRange",
+    Min = 50,
+    Max = 1500,
+    Increment = 25,
+    Suffix = "st",
+    Default = 500,
+    Callback = function(v)
+        Ryn.Aiming.Config.TriggerbotRange = v
+    end,
+})
 AimTuning:AddToggle({
     Name = "Team Check",
     Flag = "AimTeamCheck",
@@ -394,6 +458,18 @@ EspLeft:AddToggle({
     Default = false,
     Callback = function(v) Ryn.Visuals:Set("TeamCheck", v) end,
 })
+EspLeft:AddToggle({
+    Name = "Speed Tag",
+    Flag = "EspSpeedTag",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("SpeedTagEnabled", v) end,
+})
+EspLeft:AddToggle({
+    Name = "Head Dot",
+    Flag = "EspHeadDot",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("HeadDotEnabled", v) end,
+})
 
 local EspRight = EspSub:AddSection({ Name = "Lines, Chams & Arrows", Side = "Right" })
 EspRight:AddToggle({
@@ -515,6 +591,21 @@ WorldRight:AddToggle({
     Flag = "WorldLocalLight",
     Default = false,
     Callback = function(v) Ryn.Visuals:Set("LocalLightEnabled", v) end,
+})
+WorldRight:AddToggle({
+    Name = "Fog Override",
+    Flag = "WorldFogOverride",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("FogOverrideEnabled", v) end,
+})
+WorldRight:AddSlider({
+    Name = "Fog End Distance",
+    Flag = "WorldFogEnd",
+    Min = 20,
+    Max = 1000,
+    Increment = 10,
+    Default = 250,
+    Callback = function(v) Ryn.Visuals:Set("FogEnd", v) end,
 })
 
 -- ============================================================================
@@ -698,6 +789,36 @@ MoveRight:AddButton({
     Callback = function()
         Ryn.Movement:RemovePlatform()
     end,
+})
+MoveRight:AddSlider({
+    Name = "Bhop Max Speed",
+    Flag = "MoveBhopMaxSpeed",
+    Min = 30,
+    Max = 160,
+    Increment = 2,
+    Default = 95,
+    Callback = function(v) Ryn.Movement:Set("BunnyHopMaxSpeed", v) end,
+})
+MoveRight:AddSlider({
+    Name = "Bhop Strafe Gain",
+    Flag = "MoveBhopStrafeGain",
+    Min = 0.5,
+    Max = 5,
+    Increment = 0.1,
+    Default = 1.8,
+    Callback = function(v) Ryn.Movement:Set("BunnyHopStrafeGain", v) end,
+})
+MoveRight:AddToggle({
+    Name = "Anti-Knockback",
+    Flag = "MoveAntiKnockback",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("AntiKnockbackEnabled", v) end,
+})
+MoveRight:AddToggle({
+    Name = "No Fall Damage",
+    Flag = "MoveNoFall",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("NoFallDamageEnabled", v) end,
 })
 
 -- ============================================================================
@@ -903,6 +1024,27 @@ UtilMisc:AddToggle({
     Flag = "UtilAutoRespawn",
     Default = false,
     Callback = function(v) Ryn.Utility:Set("AutoRespawnEnabled", v) end,
+})
+UtilMisc:AddToggle({
+    Name = "Chat Keyword Alert",
+    Flag = "UtilChatAlert",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("ChatAlertEnabled", v) end,
+})
+UtilMisc:AddToggle({
+    Name = "Instant Proximity Prompt",
+    Flag = "UtilInstantPrompt",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("InstantPromptEnabled", v) end,
+})
+UtilMisc:AddButton({
+    Name = "Teleport to Selected Player",
+    Callback = function()
+        local target = Ryn.Flags.UtilTargetName or ""
+        if not Ryn.Utility:TeleportToPlayer(target) then
+            Ryn:Notify({ Title = "Utility", Content = "Target player not found.", Type = "Warning", Duration = 2 })
+        end
+    end,
 })
 
 if Ryn.Arsenal then
@@ -1586,6 +1728,12 @@ ConfigSec:AddButton({
         local typed = Ryn.Flags.ConfigName
         local name = (sel and sel ~= "" and sel) or (typed and typed ~= "" and typed) or "default"
         Ryn:SetAutoLoad("RynConfigs", name)
+    end,
+})
+ConfigSec:AddButton({
+    Name = "Open Command Palette (;)",
+    Callback = function()
+        Window:OpenCommandBar()
     end,
 })
 

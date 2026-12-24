@@ -62,9 +62,19 @@ return function(Ryn)
         -- 5. Noclip
         NoclipEnabled = false,
 
-        -- 6. BunnyHop
+        -- 6. CS:GO Air-Strafe BunnyHop
         BunnyHopEnabled = false,
         BunnyHopSpeed = 34,
+        BunnyHopBaseSpeed = 24,
+        BunnyHopMaxSpeed = 95,
+        BunnyHopAirAccel = 14,
+        BunnyHopStrafeGain = 1.8,
+        BunnyHopJumpPower = 50,
+
+        -- Anti-Knockback & No Fall Damage
+        AntiKnockbackEnabled = false,
+        MaxKnockbackSpeed = 45,
+        NoFallDamageEnabled = false,
 
         -- 7. Click-to-Teleport
         ClickTPEnabled = false,
@@ -113,6 +123,10 @@ return function(Ryn)
     local lastGhostUpdate = 0
     local lastDashTime = 0
     local ghostPart = nil
+    local bhopVel = Vector3.zero
+    local bhopPrevLook = nil
+    local wasBhop = false
+    local bhopSavedWalkSpeed = nil
 
     local function getCharParts()
         local char = LocalPlayer and LocalPlayer.Character
@@ -336,22 +350,117 @@ return function(Ryn)
             root.AssemblyLinearVelocity = Vector3.zero
         end
 
-        -- 6. BunnyHop (preserves horizontal momentum)
+        -- 6. CS:GO Air-Strafe BunnyHop (completely overrides Roblox movement)
         if State.BunnyHopEnabled and not State.FlyEnabled then
-            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
-                if hum.FloorMaterial ~= Enum.Material.Air then
+            if not wasBhop then
+                wasBhop = true
+                if not State.WalkSpeedEnabled then
+                    bhopSavedWalkSpeed = hum.WalkSpeed
+                end
+                local curH = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z)
+                bhopVel = curH.Magnitude > 1 and curH or Vector3.zero
+                bhopPrevLook = nil
+            end
+            if not State.WalkSpeedEnabled then
+                hum.WalkSpeed = 0
+            end
+
+            local cam = workspace.CurrentCamera
+            local flatLook = cam and Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z) or Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+            if flatLook.Magnitude < 0.001 then
+                flatLook = Vector3.new(0, 0, -1)
+            else
+                flatLook = flatLook.Unit
+            end
+            local flatRight = Vector3.new(-flatLook.Z, 0, flatLook.X)
+
+            local wish = Vector3.zero
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then wish += flatLook end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then wish -= flatLook end
+            local strafeDir = 0
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+                wish += flatRight
+                strafeDir += 1
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+                wish -= flatRight
+                strafeDir -= 1
+            end
+            local wishDir = wish.Magnitude > 0.001 and wish.Unit or Vector3.zero
+
+            local grounded = hum.FloorMaterial ~= Enum.Material.Air
+            local spaceHeld = UserInputService:IsKeyDown(Enum.KeyCode.Space)
+            local velY = root.AssemblyLinearVelocity.Y
+
+            if grounded then
+                if spaceHeld then
                     hum:ChangeState(Enum.HumanoidStateType.Jumping)
+                    velY = State.BunnyHopJumpPower or 50
+                    if wishDir.Magnitude > 0 and bhopVel.Magnitude < State.BunnyHopBaseSpeed then
+                        bhopVel = wishDir * State.BunnyHopBaseSpeed
+                    end
+                else
+                    local target = wishDir * (State.BunnyHopBaseSpeed or 24)
+                    bhopVel = bhopVel:Lerp(target, math.clamp(dt * 12, 0, 1))
                 end
-                local moveDir = hum.MoveDirection
-                local vel = root.AssemblyLinearVelocity
-                local horizSpeed = math.max(State.BunnyHopSpeed, Vector3.new(vel.X, 0, vel.Z).Magnitude)
-                if moveDir.Magnitude > 0 then
-                    root.AssemblyLinearVelocity = Vector3.new(
-                        moveDir.X * horizSpeed,
-                        vel.Y,
-                        moveDir.Z * horizSpeed
-                    )
+            else
+                -- Source-style AirAccelerate + camera-turn strafe momentum gain
+                if wishDir.Magnitude > 0 then
+                    local wishSpeed = math.min(State.BunnyHopBaseSpeed or 24, 30)
+                    local currentSpeed = bhopVel:Dot(wishDir)
+                    local addSpeed = wishSpeed - currentSpeed
+                    if addSpeed > 0 then
+                        local accelSpeed = math.min((State.BunnyHopAirAccel or 14) * wishSpeed * dt, addSpeed)
+                        bhopVel = bhopVel + wishDir * accelSpeed
+                    end
+
+                    if bhopPrevLook and strafeDir ~= 0 then
+                        local crossY = bhopPrevLook:Cross(flatLook).Y
+                        local turnRate = math.asin(math.clamp(crossY, -1, 1))
+                        if (turnRate * strafeDir) < -0.001 then
+                            local gain = math.abs(turnRate) * (State.BunnyHopStrafeGain or 1.8) * 14
+                            local newMag = math.min(bhopVel.Magnitude + gain, State.BunnyHopMaxSpeed or 95)
+                            if bhopVel.Magnitude > 0.01 then
+                                bhopVel = bhopVel.Unit * newMag
+                            else
+                                bhopVel = wishDir * newMag
+                            end
+                        end
+                    end
                 end
+            end
+
+            if bhopVel.Magnitude > (State.BunnyHopMaxSpeed or 95) then
+                bhopVel = bhopVel.Unit * (State.BunnyHopMaxSpeed or 95)
+            end
+            bhopPrevLook = flatLook
+            root.AssemblyLinearVelocity = Vector3.new(bhopVel.X, velY, bhopVel.Z)
+        elseif wasBhop then
+            wasBhop = false
+            bhopVel = Vector3.zero
+            bhopPrevLook = nil
+            if not State.WalkSpeedEnabled and bhopSavedWalkSpeed then
+                hum.WalkSpeed = bhopSavedWalkSpeed
+            end
+            bhopSavedWalkSpeed = nil
+        end
+
+        -- Anti-Knockback / Velocity Clamp
+        if State.AntiKnockbackEnabled and not State.FlyEnabled and not State.BunnyHopEnabled then
+            local v = root.AssemblyLinearVelocity
+            local hv = Vector3.new(v.X, 0, v.Z)
+            local maxK = State.MaxKnockbackSpeed or 45
+            if hv.Magnitude > maxK and (os.clock() - lastDashTime > 0.45) then
+                local clamped = hv.Unit * maxK
+                root.AssemblyLinearVelocity = Vector3.new(clamped.X, v.Y, clamped.Z)
+            end
+        end
+
+        -- No Fall Damage (clamp downward velocity)
+        if State.NoFallDamageEnabled and not State.FlyEnabled then
+            local v = root.AssemblyLinearVelocity
+            if v.Y < -45 then
+                root.AssemblyLinearVelocity = Vector3.new(v.X, -45, v.Z)
             end
         end
 

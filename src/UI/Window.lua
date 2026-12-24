@@ -3266,6 +3266,135 @@ return function(Ryn)
             return Tab
         end
 
+        -- Quick Command Palette (Semicolon keybind or Window:OpenCommandBar())
+        function Window:OpenCommandBar()
+            closeActivePopup()
+            local view = OverlayLayer.AbsoluteSize
+            local vw = (view and view.X > 0) and view.X or 1920
+            local vh = (view and view.Y > 0) and view.Y or 1080
+            local w, h = 360, 250
+            local px = math.floor((vw - w) * 0.5)
+            local py = math.floor(vh * 0.22)
+
+            local popOuter, popBody = createPixelBox(OverlayLayer, {
+                Name = "RynCommandBar",
+                Position = UDim2.fromOffset(px, py),
+                Size = UDim2.fromOffset(w, h),
+                ZIndex = 130,
+            }, "OuterBorder", "AccentDark", "Main")
+
+            local searchBox = create("TextBox", {
+                BackgroundTransparency = 0,
+                BorderSizePixel = 0,
+                Position = UDim2.fromOffset(8, 8),
+                Size = UDim2.new(1, -16, 0, 24),
+                Font = MONO_FONT,
+                PlaceholderText = "Command Palette (type to filter, Enter to run)...",
+                Text = "",
+                TextSize = 11,
+                ClearTextOnFocus = false,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 131,
+            }, popBody)
+            bindTheme(searchBox, { BackgroundColor3 = "ControlBg", TextColor3 = "Text", PlaceholderColor3 = "TextMuted" })
+
+            local listScroll = create("ScrollingFrame", {
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                Position = UDim2.fromOffset(8, 38),
+                Size = UDim2.new(1, -16, 1, -46),
+                CanvasSize = UDim2.new(0, 0, 0, 0),
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                ScrollBarThickness = 3,
+                ZIndex = 131,
+            }, popBody)
+            bindTheme(listScroll, { ScrollBarImageColor3 = "AccentDark" })
+            create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, listScroll)
+
+            local rowItems = {}
+            local topMeta = nil
+
+            local function rebuild(query)
+                for _, r in ipairs(rowItems) do
+                    if r and r.Parent then r:Destroy() end
+                end
+                table.clear(rowItems)
+                topMeta = nil
+
+                local q = string.lower((query or ""):match("^%s*(.-)%s*$") or "")
+                local matches = {}
+                for _, meta in pairs(Ryn._ControlMeta or {}) do
+                    if meta.Invoke and (q == "" or string.find(string.lower(meta.Name), q, 1, true)) then
+                        table.insert(matches, meta)
+                    end
+                end
+                table.sort(matches, function(a, b) return a.Name < b.Name end)
+
+                for i = 1, math.min(#matches, 25) do
+                    local meta = matches[i]
+                    if i == 1 then topMeta = meta end
+                    local rOuter, rBody = createPixelBox(listScroll, {
+                        Name = "CmdRow_" .. i,
+                        LayoutOrder = i,
+                        Size = UDim2.new(1, 0, 0, 22),
+                        ZIndex = 132,
+                    }, "OuterBorder", "InnerBorder", "ControlBg")
+
+                    local rBtn = create("TextButton", {
+                        BackgroundTransparency = 1,
+                        Size = UDim2.fromScale(1, 1),
+                        Font = MONO_FONT,
+                        Text = " [" .. meta.Kind .. "] " .. meta.Name,
+                        TextSize = 11,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        ZIndex = 133,
+                    }, rBody)
+                    bindTheme(rBtn, { TextColor3 = i == 1 and "Accent" or "Text" })
+
+                    rBtn.MouseButton1Click:Connect(function()
+                        closeActivePopup()
+                        meta.Invoke()
+                    end)
+                    table.insert(rowItems, rOuter)
+                end
+            end
+
+            searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+                rebuild(searchBox.Text)
+            end)
+            searchBox.FocusLost:Connect(function(enterPressed)
+                if enterPressed and topMeta and topMeta.Invoke then
+                    local fn = topMeta.Invoke
+                    closeActivePopup()
+                    fn()
+                end
+            end)
+
+            setActivePopup({
+                Frame = popOuter,
+                Trigger = popOuter,
+                Close = function()
+                    if popOuter and popOuter.Parent then
+                        popOuter:Destroy()
+                    end
+                end,
+            })
+            rebuild("")
+            task.defer(function()
+                if searchBox and searchBox.Parent then
+                    searchBox:CaptureFocus()
+                end
+            end)
+        end
+
+        track(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+            if Ryn._Unloaded or gameProcessed then return end
+            if UserInputService:GetFocusedTextBox() then return end
+            if input.KeyCode == Enum.KeyCode.Semicolon then
+                Window:OpenCommandBar()
+            end
+        end))
+
         table.insert(self.Windows, Window)
         return Window
     end
