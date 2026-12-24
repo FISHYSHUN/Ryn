@@ -98,6 +98,94 @@ return function(Ryn)
         end)
     end
 
+    -- Control Bookmark & Most-Used Registry
+    Ryn._ControlMeta = Ryn._ControlMeta or {}
+    Ryn._Bookmarks = Ryn._Bookmarks or {}
+    Ryn._BookmarkListeners = Ryn._BookmarkListeners or {}
+
+    local function notifyBookmarkListeners()
+        for i = #Ryn._BookmarkListeners, 1, -1 do
+            local fn = Ryn._BookmarkListeners[i]
+            if type(fn) == "function" then
+                local ok = pcall(fn)
+                if not ok then
+                    table.remove(Ryn._BookmarkListeners, i)
+                end
+            else
+                table.remove(Ryn._BookmarkListeners, i)
+            end
+        end
+    end
+
+    function Ryn:RegisterControlMeta(key, meta)
+        if not key then return end
+        local existing = self._ControlMeta[key]
+        if existing then
+            existing.Name = meta.Name or existing.Name
+            existing.Kind = meta.Kind or existing.Kind
+            existing.Option = meta.Option or existing.Option
+            existing.Invoke = meta.Invoke or existing.Invoke
+        else
+            self._ControlMeta[key] = {
+                Key = key,
+                Name = meta.Name or tostring(key),
+                Kind = meta.Kind or "Control",
+                Option = meta.Option,
+                Invoke = meta.Invoke,
+                Uses = 0,
+                HiddenFromHome = false,
+            }
+        end
+    end
+
+    function Ryn:ToggleBookmark(key)
+        if not key or not self._ControlMeta[key] then return end
+        local meta = self._ControlMeta[key]
+        if self._Bookmarks[key] then
+            self._Bookmarks[key] = nil
+            if self.Notify then
+                self:Notify({ Title = "Bookmarks", Content = "Removed " .. meta.Name, Type = "Info", Duration = 1.5 })
+            end
+        else
+            self._Bookmarks[key] = true
+            meta.HiddenFromHome = false
+            if self.Notify then
+                self:Notify({ Title = "Bookmarks", Content = "Pinned " .. meta.Name .. " to Home", Type = "Success", Duration = 1.5 })
+            end
+        end
+        notifyBookmarkListeners()
+    end
+
+    function Ryn:RemoveBookmark(key)
+        if not key then return end
+        self._Bookmarks[key] = nil
+        local meta = self._ControlMeta[key]
+        if meta then
+            meta.HiddenFromHome = true
+            if self.Notify then
+                self:Notify({ Title = "Home", Content = "Removed " .. meta.Name .. " from Home", Type = "Info", Duration = 1.5 })
+            end
+        end
+        notifyBookmarkListeners()
+    end
+
+    function Ryn:RecordControlUse(key)
+        local meta = key and self._ControlMeta[key]
+        if not meta then return end
+        meta.Uses = (meta.Uses or 0) + 1
+        meta.LastUsed = os.clock()
+        notifyBookmarkListeners()
+    end
+
+    local function attachBookmarkRightClick(guiObj, key)
+        if not guiObj or not key then return end
+        guiObj.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton2 then
+                Ryn:ToggleBookmark(key)
+            end
+        end)
+    end
+
     local function copyToClipboard(text)
         local fn = (typeof(setclipboard) == "function" and setclipboard)
             or (typeof(toclipboard) == "function" and toclipboard)
@@ -589,6 +677,17 @@ return function(Ryn)
             bindTheme(btn, { TextColor3 = "Text" })
             attachTooltip(btn, btnCfg.Tooltip)
 
+            local controlKey = "btn:" .. bName
+            Ryn:RegisterControlMeta(controlKey, {
+                Name = bName,
+                Kind = "Button",
+                Invoke = function()
+                    Ryn:RecordControlUse(controlKey)
+                    task.spawn(cb)
+                end,
+            })
+            attachBookmarkRightClick(btn, controlKey)
+
             btn.MouseEnter:Connect(function()
                 bindTheme(body, { BackgroundColor3 = "ControlHover" })
             end)
@@ -602,6 +701,7 @@ return function(Ryn)
                         bindTheme(body, { BackgroundColor3 = "ControlBg" })
                     end
                 end)
+                Ryn:RecordControlUse(controlKey)
                 task.spawn(cb)
             end)
 
@@ -680,7 +780,9 @@ return function(Ryn)
                     tween(pip, 0.08, { Position = UDim2.fromOffset(2, 2) })
                 end
                 if not silent then
+                    Ryn:RecordControlUse(flag)
                     task.spawn(cb, self.Value)
+                    notifyBookmarkListeners()
                 end
             end
 
@@ -894,6 +996,15 @@ return function(Ryn)
 
             ToggleObj:Set(default, true)
             Ryn.Options[flag] = ToggleObj
+            Ryn:RegisterControlMeta(flag, {
+                Name = tName,
+                Kind = "Toggle",
+                Option = ToggleObj,
+                Invoke = function()
+                    ToggleObj:Set(not ToggleObj.Value)
+                end,
+            })
+            attachBookmarkRightClick(row, flag)
             return ToggleObj
         end
 
@@ -1013,7 +1124,9 @@ return function(Ryn)
                     valBox.Text = tostring(num) .. suffix
                 end
                 if not silent then
+                    Ryn:RecordControlUse(flag)
                     task.spawn(cb, num)
+                    notifyBookmarkListeners()
                 end
             end
 
@@ -1061,6 +1174,12 @@ return function(Ryn)
 
             SliderObj:Set(default, true)
             Ryn.Options[flag] = SliderObj
+            Ryn:RegisterControlMeta(flag, {
+                Name = sName,
+                Kind = "Slider",
+                Option = SliderObj,
+            })
+            attachBookmarkRightClick(wrap, flag)
             return SliderObj
         end
 
@@ -1169,7 +1288,9 @@ return function(Ryn)
                 Ryn.Flags[flag] = self.Value
                 selLbl.Text = formatSelection()
                 if not silent then
+                    Ryn:RecordControlUse(flag)
                     task.spawn(cb, self.Value)
+                    notifyBookmarkListeners()
                 end
             end
 
@@ -1273,6 +1394,12 @@ return function(Ryn)
                 selLbl.Text = formatSelection()
             end
             Ryn.Options[flag] = DropdownObj
+            Ryn:RegisterControlMeta(flag, {
+                Name = dName,
+                Kind = "Dropdown",
+                Option = DropdownObj,
+            })
+            attachBookmarkRightClick(triggerBtn, flag)
             return DropdownObj
         end
 
@@ -1420,7 +1547,9 @@ return function(Ryn)
                 Ryn.Flags[flag] = self.Value
                 tb.Text = self.Value
                 if not silent then
+                    Ryn:RecordControlUse(flag)
                     task.spawn(cb, self.Value)
+                    notifyBookmarkListeners()
                 end
             end
 
@@ -1789,6 +1918,457 @@ return function(Ryn)
             end
 
             return LogObj
+        end
+
+        -- ------------------------------------------------------------
+        -- BOOKMARK & MOST-USED LIST (Home Tab)
+        -- ------------------------------------------------------------
+        function Section:AddBookmarkList(bmCfg)
+            bmCfg = bmCfg or {}
+            local listHeight = tonumber(bmCfg.Height) or 220
+            local maxRecent = tonumber(bmCfg.MaxRecent) or 6
+
+            local wrap = create("Frame", {
+                Name = "BookmarkList",
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 0, listHeight + 20),
+                ZIndex = 14,
+            }, itemsHolder)
+
+            local hint = create("TextLabel", {
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 0, 16),
+                Font = MONO_FONT,
+                Text = "RMB any control to pin • RMB item to remove",
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 15,
+            }, wrap)
+            bindTheme(hint, { TextColor3 = "TextMuted" })
+
+            local _, boxBody = createPixelBox(wrap, {
+                Name = "BookmarkContainer",
+                Position = UDim2.fromOffset(0, 18),
+                Size = UDim2.new(1, 0, 0, listHeight),
+                ZIndex = 15,
+            }, "OuterBorder", "InnerBorder", "TabBar")
+
+            local scroll = create("ScrollingFrame", {
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                Size = UDim2.fromScale(1, 1),
+                CanvasSize = UDim2.new(0, 0, 0, 0),
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                ScrollBarThickness = 3,
+                ZIndex = 16,
+            }, boxBody)
+            bindTheme(scroll, { ScrollBarImageColor3 = "AccentDark" })
+
+            create("UIListLayout", {
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Padding = UDim.new(0, 3),
+            }, scroll)
+            create("UIPadding", {
+                PaddingLeft = UDim.new(0, 5),
+                PaddingRight = UDim.new(0, 5),
+                PaddingTop = UDim.new(0, 5),
+                PaddingBottom = UDim.new(0, 5),
+            }, scroll)
+
+            local BookmarkObj = { Type = "BookmarkList" }
+            local rows = {}
+
+            local function formatState(meta)
+                if meta.Kind == "Toggle" and meta.Option then
+                    return meta.Option.Value and "ON" or "OFF", meta.Option.Value and "Success" or "TextMuted"
+                elseif meta.Kind == "Slider" and meta.Option then
+                    return tostring(meta.Option.Value), "Accent"
+                elseif meta.Kind == "Dropdown" and meta.Option then
+                    local v = meta.Option.Value
+                    if type(v) == "table" then
+                        return "Multi", "Accent"
+                    end
+                    return tostring(v or "..."), "Accent"
+                end
+                return "RUN", "Accent"
+            end
+
+            function BookmarkObj:Refresh()
+                if not scroll or not scroll.Parent then return end
+                for _, r in ipairs(rows) do
+                    if r and r.Parent then r:Destroy() end
+                end
+                table.clear(rows)
+
+                local pinned = {}
+                local recent = {}
+                for key, meta in pairs(Ryn._ControlMeta) do
+                    if Ryn._Bookmarks[key] then
+                        table.insert(pinned, meta)
+                    elseif not meta.HiddenFromHome and (meta.Uses or 0) > 0 then
+                        table.insert(recent, meta)
+                    end
+                end
+
+                table.sort(pinned, function(a, b) return a.Name < b.Name end)
+                table.sort(recent, function(a, b)
+                    if a.Uses ~= b.Uses then return a.Uses > b.Uses end
+                    return (a.LastUsed or 0) > (b.LastUsed or 0)
+                end)
+
+                local combined = {}
+                for _, m in ipairs(pinned) do
+                    table.insert(combined, { meta = m, isPinned = true })
+                end
+                for i = 1, math.min(#recent, maxRecent) do
+                    table.insert(combined, { meta = recent[i], isPinned = false })
+                end
+
+                if #combined == 0 then
+                    local empty = create("TextLabel", {
+                        BackgroundTransparency = 1,
+                        Size = UDim2.new(1, 0, 0, 24),
+                        Font = MONO_FONT,
+                        Text = "No pinned or used controls yet.",
+                        TextSize = 11,
+                        TextXAlignment = Enum.TextXAlignment.Center,
+                        ZIndex = 17,
+                    }, scroll)
+                    bindTheme(empty, { TextColor3 = "TextMuted" })
+                    table.insert(rows, empty)
+                    return
+                end
+
+                for idx, item in ipairs(combined) do
+                    local meta = item.meta
+                    local _, rBody = createPixelBox(scroll, {
+                        Name = "BmRow_" .. idx,
+                        LayoutOrder = idx,
+                        Size = UDim2.new(1, 0, 0, 22),
+                        ZIndex = 17,
+                    }, "OuterBorder", "InnerBorder", "ControlBg")
+
+                    local rowBtn = create("TextButton", {
+                        BackgroundTransparency = 1,
+                        Size = UDim2.fromScale(1, 1),
+                        Text = "",
+                        ZIndex = 18,
+                    }, rBody)
+
+                    local badge = item.isPinned and "[★]" or ("[" .. tostring(meta.Uses) .. "]")
+                    local nameLbl = create("TextLabel", {
+                        BackgroundTransparency = 1,
+                        Position = UDim2.fromOffset(6, 0),
+                        Size = UDim2.new(1, -68, 1, 0),
+                        Font = MONO_FONT,
+                        Text = badge .. " " .. meta.Name,
+                        TextSize = 11,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        ZIndex = 19,
+                    }, rowBtn)
+                    bindTheme(nameLbl, { TextColor3 = item.isPinned and "Accent" or "Text" })
+
+                    local stateTxt, stateColor = formatState(meta)
+                    local stateLbl = create("TextLabel", {
+                        BackgroundTransparency = 1,
+                        Position = UDim2.new(1, -58, 0, 0),
+                        Size = UDim2.fromOffset(52, 22),
+                        Font = MONO_FONT,
+                        Text = stateTxt,
+                        TextSize = 10,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        TextXAlignment = Enum.TextXAlignment.Right,
+                        ZIndex = 19,
+                    }, rowBtn)
+                    bindTheme(stateLbl, { TextColor3 = stateColor })
+
+                    rowBtn.MouseEnter:Connect(function()
+                        bindTheme(rBody, { BackgroundColor3 = "ControlHover" })
+                    end)
+                    rowBtn.MouseLeave:Connect(function()
+                        bindTheme(rBody, { BackgroundColor3 = "ControlBg" })
+                    end)
+                    rowBtn.MouseButton1Click:Connect(function()
+                        if meta.Invoke then
+                            meta.Invoke()
+                        end
+                    end)
+                    rowBtn.InputBegan:Connect(function(input)
+                        if input.UserInputType == Enum.UserInputType.MouseButton2 then
+                            Ryn:RemoveBookmark(meta.Key)
+                        end
+                    end)
+
+                    table.insert(rows, rBody.Parent)
+                end
+            end
+
+            table.insert(Ryn._BookmarkListeners, function()
+                if not wrap or not wrap.Parent then
+                    error("detached")
+                end
+                BookmarkObj:Refresh()
+            end)
+
+            task.defer(function()
+                BookmarkObj:Refresh()
+            end)
+
+            return BookmarkObj
+        end
+
+        -- ------------------------------------------------------------
+        -- LAZY SERVER BROWSER (8 per page + 8 regions)
+        -- ------------------------------------------------------------
+        function Section:AddServerBrowser(sbCfg)
+            sbCfg = sbCfg or {}
+            local listHeight = tonumber(sbCfg.Height) or 225
+            local pageSize = tonumber(sbCfg.PageSize) or 8
+            local regions = (Ryn.Utility and Ryn.Utility.Regions) or {
+                "NA-East", "NA-West", "EU-West", "EU-Central",
+                "AP-East", "AP-South", "SA-East", "OC-Sydney",
+            }
+            local regionChoices = { "All" }
+            for _, r in ipairs(regions) do
+                table.insert(regionChoices, r)
+            end
+            local regionIdx = 1
+
+            local wrap = create("Frame", {
+                Name = "ServerBrowser",
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 0, listHeight + 44),
+                ZIndex = 14,
+            }, itemsHolder)
+
+            -- Top filter + refresh row
+            local topBar = create("Frame", {
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 0, 22),
+                ZIndex = 15,
+            }, wrap)
+
+            local _, regBody = createPixelBox(topBar, {
+                Name = "RegionFilter",
+                Position = UDim2.fromOffset(0, 0),
+                Size = UDim2.new(0.65, -4, 1, 0),
+                ZIndex = 15,
+            }, "OuterBorder", "InnerBorder", "ControlBg")
+            local regBtn = create("TextButton", {
+                BackgroundTransparency = 1,
+                Size = UDim2.fromScale(1, 1),
+                Font = MONO_FONT,
+                Text = "Region: All (8)",
+                TextSize = 11,
+                ZIndex = 16,
+            }, regBody)
+            bindTheme(regBtn, { TextColor3 = "Text" })
+
+            local _, refBody = createPixelBox(topBar, {
+                Name = "RefreshBtn",
+                Position = UDim2.new(0.65, 2, 0, 0),
+                Size = UDim2.new(0.35, -2, 1, 0),
+                ZIndex = 15,
+            }, "OuterBorder", "InnerBorder", "ControlBg")
+            local refBtn = create("TextButton", {
+                BackgroundTransparency = 1,
+                Size = UDim2.fromScale(1, 1),
+                Font = PIXEL_FONT,
+                Text = "Refresh",
+                TextSize = 10,
+                ZIndex = 16,
+            }, refBody)
+            bindTheme(refBtn, { TextColor3 = "Accent" })
+
+            local statusLbl = create("TextLabel", {
+                BackgroundTransparency = 1,
+                Position = UDim2.fromOffset(0, 24),
+                Size = UDim2.new(1, 0, 0, 14),
+                Font = MONO_FONT,
+                Text = "Loading servers...",
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 15,
+            }, wrap)
+            bindTheme(statusLbl, { TextColor3 = "TextMuted" })
+
+            local _, boxBody = createPixelBox(wrap, {
+                Name = "ServerContainer",
+                Position = UDim2.fromOffset(0, 40),
+                Size = UDim2.new(1, 0, 0, listHeight),
+                ZIndex = 15,
+            }, "OuterBorder", "InnerBorder", "TabBar")
+
+            local scroll = create("ScrollingFrame", {
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                Size = UDim2.fromScale(1, 1),
+                CanvasSize = UDim2.new(0, 0, 0, 0),
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                ScrollBarThickness = 3,
+                ZIndex = 16,
+            }, boxBody)
+            bindTheme(scroll, { ScrollBarImageColor3 = "AccentDark" })
+
+            create("UIListLayout", {
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Padding = UDim.new(0, 3),
+            }, scroll)
+            create("UIPadding", {
+                PaddingLeft = UDim.new(0, 5),
+                PaddingRight = UDim.new(0, 5),
+                PaddingTop = UDim.new(0, 5),
+                PaddingBottom = UDim.new(0, 5),
+            }, scroll)
+
+            local allFetched = {}
+            local nextCursor = nil
+            local displayedCount = 0
+            local targetLimit = pageSize
+            local isFetching = false
+            local rowFrames = {}
+
+            local function clearRows()
+                for _, rf in ipairs(rowFrames) do
+                    if rf and rf.Parent then rf:Destroy() end
+                end
+                table.clear(rowFrames)
+                displayedCount = 0
+            end
+
+            local function getFilteredServers()
+                local activeRegion = regionChoices[regionIdx]
+                if activeRegion == "All" then
+                    return allFetched
+                end
+                local filtered = {}
+                for _, srv in ipairs(allFetched) do
+                    if srv.region == activeRegion then
+                        table.insert(filtered, srv)
+                    end
+                end
+                return filtered
+            end
+
+            local function renderRows()
+                clearRows()
+                local list = getFilteredServers()
+                local count = math.min(#list, targetLimit)
+                for i = 1, count do
+                    local srv = list[i]
+                    local outer, rBody = createPixelBox(scroll, {
+                        Name = "SrvRow_" .. i,
+                        LayoutOrder = i,
+                        Size = UDim2.new(1, 0, 0, 26),
+                        ZIndex = 17,
+                    }, "OuterBorder", "InnerBorder", "ControlBg")
+
+                    local infoLbl = create("TextLabel", {
+                        BackgroundTransparency = 1,
+                        Position = UDim2.fromOffset(6, 0),
+                        Size = UDim2.new(1, -56, 1, 0),
+                        Font = MONO_FONT,
+                        Text = string.format("[%s] %d/%d • %dms", tostring(srv.region), tonumber(srv.playing) or 0, tonumber(srv.maxPlayers) or 0, tonumber(srv.ping) or 0),
+                        TextSize = 10,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        ZIndex = 18,
+                    }, rBody)
+                    bindTheme(infoLbl, { TextColor3 = srv.isCurrent and "Success" or "Text" })
+
+                    local _, jBody = createPixelBox(rBody, {
+                        Name = "JoinBtn",
+                        Position = UDim2.new(1, -48, 0.5, -9),
+                        Size = UDim2.fromOffset(44, 18),
+                        ZIndex = 18,
+                    }, "OuterBorder", "InnerBorder", srv.isCurrent and "AccentDark" or "ControlHover")
+
+                    local jBtn = create("TextButton", {
+                        BackgroundTransparency = 1,
+                        Size = UDim2.fromScale(1, 1),
+                        Font = PIXEL_FONT,
+                        Text = srv.isCurrent and "Here" or "Join",
+                        TextSize = 9,
+                        ZIndex = 19,
+                    }, jBody)
+                    bindTheme(jBtn, { TextColor3 = srv.isCurrent and "Success" or "Accent" })
+
+                    jBtn.MouseButton1Click:Connect(function()
+                        if Ryn.Utility and Ryn.Utility.JoinServer then
+                            Ryn.Utility:JoinServer(srv.id)
+                        end
+                    end)
+
+                    table.insert(rowFrames, outer)
+                end
+                displayedCount = count
+                local activeRegion = regionChoices[regionIdx]
+                statusLbl.Text = string.format("Showing %d/%d • %s%s", displayedCount, #list, activeRegion, nextCursor and " (scroll for more)" or "")
+            end
+
+            local function fetchMore(reset)
+                if isFetching or not (Ryn.Utility and Ryn.Utility.FetchServers) then return end
+                isFetching = true
+                if reset then
+                    allFetched = {}
+                    nextCursor = nil
+                    targetLimit = pageSize
+                    statusLbl.Text = "Fetching servers..."
+                else
+                    statusLbl.Text = "Loading 8 more servers..."
+                end
+
+                task.spawn(function()
+                    local res = Ryn.Utility:FetchServers(nextCursor)
+                    if res and res.servers then
+                        for _, srv in ipairs(res.servers) do
+                            table.insert(allFetched, srv)
+                        end
+                        nextCursor = res.nextCursor
+                    end
+                    isFetching = false
+                    renderRows()
+                end)
+            end
+
+            regBtn.MouseButton1Click:Connect(function()
+                regionIdx = (regionIdx % #regionChoices) + 1
+                local activeRegion = regionChoices[regionIdx]
+                regBtn.Text = activeRegion == "All" and "Region: All (8)" or ("Region: " .. activeRegion)
+                targetLimit = pageSize
+                renderRows()
+            end)
+
+            refBtn.MouseButton1Click:Connect(function()
+                fetchMore(true)
+            end)
+
+            scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+                if isFetching then return end
+                local maxY = scroll.AbsoluteCanvasSize.Y - scroll.AbsoluteWindowSize.Y
+                if maxY > 0 and scroll.CanvasPosition.Y >= maxY - 12 then
+                    local filtered = getFilteredServers()
+                    if targetLimit < #filtered then
+                        targetLimit = targetLimit + pageSize
+                        renderRows()
+                    elseif nextCursor then
+                        targetLimit = targetLimit + pageSize
+                        fetchMore(false)
+                    end
+                end
+            end)
+
+            task.defer(function()
+                fetchMore(true)
+            end)
+
+            return {
+                Type = "ServerBrowser",
+                Refresh = function()
+                    fetchMore(true)
+                end,
+            }
         end
 
         return Section

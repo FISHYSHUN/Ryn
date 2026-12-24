@@ -84,6 +84,17 @@ return function(Ryn)
         GhostColor = Color3.fromRGB(116, 179, 255),
         GhostTransparency = 0.5,
         GhostUpdateInterval = 0.35,
+
+        -- 11. Low-Gravity / Moon Jump
+        GravityEnabled = false,
+        CustomGravity = 60,
+
+        -- 12. Spider / Wall Climb
+        SpiderEnabled = false,
+        SpiderSpeed = 28,
+
+        -- 13. Air Swim
+        AirSwimEnabled = false,
     }
 
     Movement.State = State
@@ -390,7 +401,80 @@ return function(Ryn)
         elseif ghostPart then
             destroyGhost()
         end
+
+        -- 11. Low-Gravity / Moon Jump
+        if State.GravityEnabled then
+            if origGravity == nil then origGravity = workspace.Gravity end
+            workspace.Gravity = State.CustomGravity
+        elseif origGravity ~= nil then
+            workspace.Gravity = origGravity
+            origGravity = nil
+        end
+
+        -- 12. Spider / Wall Climb
+        if State.SpiderEnabled and root and hum then
+            local rp = RaycastParams.new()
+            rp.FilterType = Enum.RaycastFilterType.Exclude
+            rp.FilterDescendantsInstances = { char }
+            local hit = workspace:Raycast(root.Position, root.CFrame.LookVector * 2.6, rp)
+            if hit and hum.MoveDirection.Magnitude > 0 then
+                local v = root.AssemblyLinearVelocity
+                root.AssemblyLinearVelocity = Vector3.new(v.X, State.SpiderSpeed or 28, v.Z)
+            end
+        end
+
+        -- 13. Air Swim
+        if State.AirSwimEnabled and hum then
+            hum:ChangeState(Enum.HumanoidStateType.Swimming)
+        end
     end))
+
+    local origGravity = nil
+    local waypoints = {}
+    local skyPlatform = nil
+
+    function Movement:SaveWaypoint(name)
+        name = tostring(name or "wp1")
+        local _, _, root = getCharParts()
+        if not root then return false end
+        waypoints[name] = root.CFrame
+        return true
+    end
+
+    function Movement:TeleportWaypoint(name)
+        name = tostring(name or "wp1")
+        local cf = waypoints[name]
+        local _, _, root = getCharParts()
+        if cf and root then
+            root.CFrame = cf + Vector3.new(0, 2, 0)
+            return true
+        end
+        return false
+    end
+
+    function Movement:SpawnPlatform()
+        local _, _, root = getCharParts()
+        if not root then return false end
+        if not skyPlatform or not skyPlatform.Parent then
+            skyPlatform = Instance.new("Part")
+            skyPlatform.Name = "RynSkyPlatform"
+            skyPlatform.Anchored = true
+            skyPlatform.Size = Vector3.new(10, 1, 10)
+            skyPlatform.Material = Enum.Material.Neon
+            skyPlatform.Color = Color3.fromRGB(242, 245, 255)
+            skyPlatform.Transparency = 0.45
+            skyPlatform.Parent = workspace
+        end
+        skyPlatform.CFrame = CFrame.new(root.Position - Vector3.new(0, 3.6, 0))
+        return true
+    end
+
+    function Movement:RemovePlatform()
+        if skyPlatform and skyPlatform.Parent then
+            skyPlatform:Destroy()
+        end
+        skyPlatform = nil
+    end
 
     if RootGui then
         trackLocal(RootGui.Destroying:Connect(function()
@@ -440,6 +524,11 @@ return function(Ryn)
             end)
         end
         destroyGhost()
+        if origGravity ~= nil then
+            pcall(function() workspace.Gravity = origGravity end)
+            origGravity = nil
+        end
+        Movement:RemovePlatform()
     end
 
     Ryn.Movement = Movement

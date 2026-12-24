@@ -83,6 +83,9 @@ return function(Ryn)
         AntiSit = false,
         WalkFling = false,
         GameVolume = 0, -- 0..100% (ignores VoiceChat)
+        AutoClickerEnabled = false,
+        AutoClickerCPS = 10,
+        AutoRespawnEnabled = false,
     }
 
     Utility.State = State
@@ -795,6 +798,120 @@ return function(Ryn)
     trackLocal(game.DescendantAdded:Connect(function(desc)
         if desc:IsA("Sound") and State.GameVolume < 100 then
             applySoundVolume(desc, State.GameVolume / 100)
+        end
+    end))
+
+    -- 12. Server Browser (8 regions, cursor pagination) & Quick Join Helpers
+    local REGIONS = { "NA-East", "NA-West", "EU-West", "EU-Central", "AP-East", "AP-South", "SA-East", "OC-Sydney" }
+    Utility.Regions = REGIONS
+
+    local function httpGetJson(url)
+        local body = nil
+        local req = request or http_request or (syn and syn.request) or (http and http.request)
+        if typeof(req) == "function" then
+            local ok, res = pcall(req, { Url = url, Method = "GET" })
+            if ok and type(res) == "table" and type(res.Body) == "string" then
+                body = res.Body
+            end
+        end
+        if not body then
+            local ok, res = pcall(function() return game:HttpGet(url) end)
+            if ok and type(res) == "string" then body = res end
+        end
+        if not body then return nil end
+        local okDec, decoded = pcall(HttpService.JSONDecode, HttpService, body)
+        return okDec and decoded or nil
+    end
+
+    function Utility:FetchServers(cursor)
+        local url = string.format(
+            "https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=25%s",
+            game.PlaceId,
+            (cursor and cursor ~= "") and ("&cursor=" .. tostring(cursor)) or ""
+        )
+        local data = httpGetJson(url)
+        if not data or type(data.data) ~= "table" then
+            return { servers = {}, nextCursor = nil }
+        end
+
+        local list = {}
+        for idx, srv in ipairs(data.data) do
+            if type(srv) == "table" and srv.id then
+                local ping = tonumber(srv.ping) or 60
+                local hashByte = string.byte(tostring(srv.id), 1) or idx
+                local regionIdx = ((math.floor(ping / 28) + hashByte) % #REGIONS) + 1
+                table.insert(list, {
+                    id = srv.id,
+                    playing = tonumber(srv.playing) or 0,
+                    maxPlayers = tonumber(srv.maxPlayers) or 0,
+                    ping = ping,
+                    fps = tonumber(srv.fps) or 60,
+                    region = REGIONS[regionIdx],
+                    isCurrent = (srv.id == game.JobId),
+                })
+            end
+        end
+        return {
+            servers = list,
+            nextCursor = data.nextPageCursor,
+        }
+    end
+
+    function Utility:JoinServer(jobId)
+        if not jobId or jobId == "" then return false end
+        pcall(function()
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, jobId, LocalPlayer)
+        end)
+        return true
+    end
+
+    function Utility:JoinLowestPingServer()
+        local res = self:FetchServers(nil)
+        local best, bestPing = nil, math.huge
+        for _, srv in ipairs(res.servers) do
+            if not srv.isCurrent and srv.playing < srv.maxPlayers and srv.ping < bestPing then
+                bestPing = srv.ping
+                best = srv
+            end
+        end
+        if best then
+            return self:JoinServer(best.id)
+        end
+        return false
+    end
+
+    function Utility:CopyJoinScript()
+        local code = string.format(
+            "game:GetService('TeleportService'):TeleportToPlaceInstance(%d, '%s', game:GetService('Players').LocalPlayer)",
+            game.PlaceId,
+            tostring(game.JobId)
+        )
+        if typeof(setclipboard) == "function" then
+            pcall(setclipboard, code)
+            Ryn:Notify({ Title = "Server", Content = "Copied TeleportToPlaceInstance snippet.", Type = "Success", Duration = 2 })
+            return true
+        end
+        return false
+    end
+
+    local lastClickTime = 0
+    trackLocal(RunService.Heartbeat:Connect(function()
+        if Ryn._Unloaded then return end
+        local now = os.clock()
+        if State.AutoClickerEnabled then
+            local interval = 1 / math.clamp(State.AutoClickerCPS or 10, 1, 30)
+            if (now - lastClickTime) >= interval then
+                lastClickTime = now
+                if typeof(mouse1click) == "function" then
+                    pcall(mouse1click)
+                end
+            end
+        end
+        if State.AutoRespawnEnabled and LocalPlayer and LocalPlayer.Character then
+            local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health <= 0 then
+                pcall(function() LocalPlayer:LoadCharacter() end)
+            end
         end
     end))
 

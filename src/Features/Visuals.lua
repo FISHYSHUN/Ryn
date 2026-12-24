@@ -112,6 +112,20 @@ return function(Ryn)
         FullbrightEnabled = false,
         FOVEnabled = false,
         CameraFOV = 70,
+
+        -- 11. Crosshair Overlay
+        CrosshairEnabled = false,
+        CrosshairSize = 7,
+        CrosshairGap = 4,
+        CrosshairColor = Color3.fromRGB(242, 245, 255),
+
+        -- 12. No-Clip Camera & Zoom Unlocker
+        CameraNoClipEnabled = false,
+        UnlockZoomEnabled = false,
+
+        -- 13. Local PointLight Aura
+        LocalLightEnabled = false,
+        LocalLightRange = 36,
     }
 
     Visuals.State = State
@@ -877,6 +891,84 @@ return function(Ryn)
         end
     end
 
+    local crosshairLines = nil
+    local origCamOcc = LocalPlayer and LocalPlayer.DevCameraOcclusionMode
+    local origMaxZoom = LocalPlayer and LocalPlayer.CameraMaxZoomDistance
+    local localPointLight = nil
+
+    local function updateCrosshair(viewport)
+        if not State.CrosshairEnabled then
+            if crosshairLines then
+                for _, ln in ipairs(crosshairLines) do
+                    if typeof(ln) == "table" or typeof(ln) == "userdata" then
+                        pcall(function() ln.Visible = false end)
+                    end
+                end
+            end
+            return
+        end
+        if not crosshairLines then
+            crosshairLines = {}
+            for i = 1, 4 do
+                local f = Instance.new("Frame")
+                f.Name = "RynCrosshair_" .. i
+                f.BorderSizePixel = 0
+                f.ZIndex = 95
+                f.Parent = EspFolder
+                crosshairLines[i] = f
+            end
+        end
+        local cx, cy = viewport.X * 0.5, viewport.Y * 0.5
+        local sz = math.max(2, State.CrosshairSize or 7)
+        local gap = math.max(1, State.CrosshairGap or 4)
+        local col = State.CrosshairColor or Color3.fromRGB(242, 245, 255)
+        local specs = {
+            { cx - gap - sz, cy - 1, sz, 2 },
+            { cx + gap, cy - 1, sz, 2 },
+            { cx - 1, cy - gap - sz, 2, sz },
+            { cx - 1, cy + gap, 2, sz },
+        }
+        for i = 1, 4 do
+            local s = specs[i]
+            crosshairLines[i].Position = UDim2.fromOffset(s[1], s[2])
+            crosshairLines[i].Size = UDim2.fromOffset(s[3], s[4])
+            crosshairLines[i].BackgroundColor3 = col
+            crosshairLines[i].Visible = true
+        end
+    end
+
+    local function updateCameraAndLight()
+        if LocalPlayer then
+            if State.CameraNoClipEnabled then
+                pcall(function() LocalPlayer.DevCameraOcclusionMode = Enum.DevCameraOcclusionMode.Invisicam end)
+            elseif origCamOcc then
+                pcall(function() LocalPlayer.DevCameraOcclusionMode = origCamOcc end)
+            end
+            if State.UnlockZoomEnabled then
+                pcall(function() LocalPlayer.CameraMaxZoomDistance = 400 end)
+            elseif origMaxZoom then
+                pcall(function() LocalPlayer.CameraMaxZoomDistance = origMaxZoom end)
+            end
+
+            local char = LocalPlayer.Character
+            local root = char and (char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart)
+            if State.LocalLightEnabled and root then
+                if not localPointLight or not localPointLight.Parent then
+                    localPointLight = Instance.new("PointLight")
+                    localPointLight.Name = "RynLocalLight"
+                    localPointLight.Color = Color3.fromRGB(245, 247, 255)
+                    localPointLight.Brightness = 1.6
+                    localPointLight.Parent = root
+                end
+                localPointLight.Range = State.LocalLightRange or 36
+                localPointLight.Enabled = true
+            elseif localPointLight and localPointLight.Parent then
+                localPointLight:Destroy()
+                localPointLight = nil
+            end
+        end
+    end
+
     local wasAnyEsp = false
     local wasAnyWorld = false
     trackLocal(RunService.RenderStepped:Connect(function()
@@ -892,6 +984,12 @@ return function(Ryn)
             wasAnyWorld = false
             applyWorldAndCamera()
         end
+
+        local cam = workspace.CurrentCamera
+        if cam then
+            updateCrosshair(cam.ViewportSize)
+        end
+        updateCameraAndLight()
 
         local anyEsp = State.BoxEnabled
             or State.NameEnabled
@@ -955,6 +1053,14 @@ return function(Ryn)
         end
         restoreLighting()
         restoreFOV()
+        if localPointLight and localPointLight.Parent then
+            pcall(function() localPointLight:Destroy() end)
+            localPointLight = nil
+        end
+        if LocalPlayer then
+            if origCamOcc then pcall(function() LocalPlayer.DevCameraOcclusionMode = origCamOcc end) end
+            if origMaxZoom then pcall(function() LocalPlayer.CameraMaxZoomDistance = origMaxZoom end) end
+        end
 
         if EspFolder and EspFolder.Parent then
             EspFolder:Destroy()

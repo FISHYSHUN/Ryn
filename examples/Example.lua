@@ -72,51 +72,10 @@ HomeLeft:AddToggle({
     end,
 })
 
-local HomeNotif = HomeTab:AddSection({ Name = "Notifications", Side = "Left" })
-HomeNotif:AddToggle({
-    Name = "Enable Notifications",
-    Flag = "NotificationsEnabled",
-    Default = true,
-    Callback = function(v)
-        Ryn.NotificationsEnabled = v
-    end,
-})
-HomeNotif:AddButton({
-    Name = "Test Notification",
-    Callback = function()
-        Ryn:Notify({
-            Title = "Test Toast",
-            Content = "Notifications are active.",
-            Type = "Success",
-            Duration = 3,
-        })
-    end,
-})
-HomeNotif:AddButton({
-    Name = "Clear Notifications",
-    Callback = function()
-        Ryn:ClearNotifications()
-    end,
-})
-
-local HomeRight = HomeTab:AddSection({ Name = "Event Log", Side = "Right" })
-local EventLog = HomeRight:AddLogBox({
-    Name = "Live Activity",
-    Height = 165,
-})
-EventLog:Log("Ryn v" .. Ryn.Version .. " initialized", "Success")
-
-Ryn.Utility:SetLogCallback(function(msg, level)
-    EventLog:Log(msg, level or "Info")
-end)
-Ryn.Utility:Set("EventLoggerEnabled", true)
-
-HomeRight:AddButton({
-    Name = "Clear Log",
-    Callback = function()
-        EventLog:Clear()
-        EventLog:Log("Log cleared", "Warning")
-    end,
+local HomeRight = HomeTab:AddSection({ Name = "Bookmarked & Most Used", Side = "Right" })
+HomeRight:AddBookmarkList({
+    Height = 230,
+    MaxRecent = 6,
 })
 
 -- ============================================================================
@@ -533,6 +492,30 @@ WorldRight:AddSlider({
     Default = 70,
     Callback = function(v) Ryn.Visuals:Set("CameraFOV", v) end,
 })
+WorldRight:AddToggle({
+    Name = "Crosshair Overlay",
+    Flag = "WorldCrosshair",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("CrosshairEnabled", v) end,
+})
+WorldRight:AddToggle({
+    Name = "No-Clip Camera",
+    Flag = "WorldCamNoClip",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("CameraNoClipEnabled", v) end,
+})
+WorldRight:AddToggle({
+    Name = "Unlock Max Zoom",
+    Flag = "WorldUnlockZoom",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("UnlockZoomEnabled", v) end,
+})
+WorldRight:AddToggle({
+    Name = "Local Light Aura",
+    Flag = "WorldLocalLight",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("LocalLightEnabled", v) end,
+})
 
 -- ============================================================================
 -- TAB 4: MOVEMENT
@@ -663,6 +646,58 @@ MoveRight:AddToggle({
     Flag = "MoveGhost",
     Default = false,
     Callback = function(v) Ryn.Movement:Set("GhostMarkerEnabled", v) end,
+})
+MoveRight:AddToggle({
+    Name = "Low-Gravity",
+    Flag = "MoveGravityEnabled",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("GravityEnabled", v) end,
+})
+MoveRight:AddSlider({
+    Name = "Gravity Value",
+    Flag = "MoveCustomGravity",
+    Min = 10,
+    Max = 196,
+    Increment = 2,
+    Default = 50,
+    Callback = function(v) Ryn.Movement:Set("CustomGravity", v) end,
+})
+MoveRight:AddToggle({
+    Name = "Spider / Wall-Climb",
+    Flag = "MoveSpider",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("SpiderEnabled", v) end,
+})
+MoveRight:AddToggle({
+    Name = "Air Swim",
+    Flag = "MoveAirSwim",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("AirSwimEnabled", v) end,
+})
+MoveRight:AddButton({
+    Name = "Save Waypoint",
+    Callback = function()
+        Ryn.Movement:SaveWaypoint("Default")
+        Ryn:Notify({ Title = "Waypoint", Content = "Saved Default waypoint.", Type = "Success", Duration = 2 })
+    end,
+})
+MoveRight:AddButton({
+    Name = "Teleport Waypoint",
+    Callback = function()
+        Ryn.Movement:TeleportWaypoint("Default")
+    end,
+})
+MoveRight:AddButton({
+    Name = "Spawn Sky Platform",
+    Callback = function()
+        Ryn.Movement:SpawnPlatform()
+    end,
+})
+MoveRight:AddButton({
+    Name = "Remove Sky Platform",
+    Callback = function()
+        Ryn.Movement:RemovePlatform()
+    end,
 })
 
 -- ============================================================================
@@ -847,6 +882,27 @@ UtilMisc:AddSlider({
     Suffix = "st",
     Default = 5,
     Callback = function(v) Ryn.Utility:Set("FollowDistance", v) end,
+})
+UtilMisc:AddToggle({
+    Name = "Auto Clicker",
+    Flag = "UtilAutoClicker",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("AutoClickerEnabled", v) end,
+})
+UtilMisc:AddSlider({
+    Name = "Auto Clicker CPS",
+    Flag = "UtilAutoClickerCPS",
+    Min = 1,
+    Max = 30,
+    Increment = 1,
+    Default = 10,
+    Callback = function(v) Ryn.Utility:Set("AutoClickerCPS", v) end,
+})
+UtilMisc:AddToggle({
+    Name = "Auto Respawn",
+    Flag = "UtilAutoRespawn",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("AutoRespawnEnabled", v) end,
 })
 
 if Ryn.Arsenal then
@@ -1411,6 +1467,71 @@ LayoutSec:AddButton({
         Window:ResetLayout()
         Ryn:Notify({ Title = "Layout", Content = "Window size and position reset.", Type = "Info", Duration = 2 })
     end,
+})
+
+local NotificationsSec = SettingsTab:AddSection({ Name = "Notifications", Side = "Left" })
+NotificationsSec:AddToggle({
+    Name = "Enable Notifications",
+    Flag = "NotificationsEnabled",
+    Default = true,
+    Callback = function(v)
+        Ryn.NotificationsEnabled = v
+    end,
+})
+NotificationsSec:AddButton({
+    Name = "Test Notification",
+    Callback = function()
+        Ryn:Notify({
+            Title = "Test Toast",
+            Content = "Notifications are active.",
+            Type = "Success",
+            Duration = 3,
+        })
+    end,
+})
+NotificationsSec:AddButton({
+    Name = "Clear Notifications",
+    Callback = function()
+        Ryn:ClearNotifications()
+    end,
+})
+
+local ServersTab = Window:AddTab({ Name = "Servers", Icon = "Folder" })
+ServersTab:Close()
+local ServerQuick = ServersTab:AddSection({ Name = "Quick Actions", Side = "Left" })
+ServerQuick:AddButton({
+    Name = "Rejoin Current Server",
+    Callback = function()
+        Ryn.Utility:Rejoin()
+    end,
+})
+ServerQuick:AddButton({
+    Name = "Join Lowest Ping Server",
+    Callback = function()
+        Ryn.Utility:JoinLowestPingServer()
+    end,
+})
+ServerQuick:AddButton({
+    Name = "Server Hop (Low Pop)",
+    Callback = function()
+        Ryn.Utility:ServerHop(true)
+    end,
+})
+ServerQuick:AddButton({
+    Name = "Copy Join Script",
+    Callback = function()
+        if Ryn.Utility:CopyJoinScript() then
+            Ryn:Notify({ Title = "Servers", Content = "Join script copied to clipboard.", Type = "Success", Duration = 2 })
+        else
+            Ryn:Notify({ Title = "Servers", Content = "Clipboard unavailable.", Type = "Warning", Duration = 2 })
+        end
+    end,
+})
+
+local ServerListSec = ServersTab:AddSection({ Name = "Server Browser (8 Regions)", Side = "Right" })
+ServerListSec:AddServerBrowser({
+    Height = 230,
+    PageSize = 8,
 })
 
 local ConfigSec = SettingsTab:AddSection({ Name = "Config Manager", Side = "Right" })
