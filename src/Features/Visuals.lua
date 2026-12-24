@@ -142,6 +142,11 @@ return function(Ryn)
         DamageIndicatorEnabled = false,
         DamageIndicatorSelf = true,
         DamageIndicatorOthers = true,
+
+        -- 16. 2D Radar Overlay
+        RadarEnabled = false,
+        RadarSize = 140,
+        RadarRange = 150,
     }
 
     Visuals.State = State
@@ -1118,6 +1123,229 @@ return function(Ryn)
     local wasUnlockZoom = false
     local localPointLight = nil
 
+    -- 16. 2D Radar Overlay (OLED pixel-bordered, draggable, in RootGui)
+    local radarFrame = nil
+    local radarCenterArrow = nil
+    local radarDots = {} -- [Player] = Frame
+    local radarDragging = false
+    local radarDragStart = nil
+    local radarStartPos = nil
+
+    local function destroyRadar()
+        for plr, dot in pairs(radarDots) do
+            if dot and dot.Parent then
+                pcall(function() dot:Destroy() end)
+            end
+            radarDots[plr] = nil
+        end
+        if radarFrame and radarFrame.Parent then
+            pcall(function() radarFrame:Destroy() end)
+        end
+        radarFrame = nil
+        radarCenterArrow = nil
+        radarDragging = false
+    end
+
+    local function ensureRadar()
+        if radarFrame and radarFrame.Parent then
+            return radarFrame
+        end
+        local parentGui = RootGui or EspFolder
+        if not parentGui then return nil end
+
+        local sz = math.clamp(State.RadarSize or 140, 80, 360)
+        local frame = Instance.new("Frame")
+        frame.Name = "RynRadar"
+        frame.Size = UDim2.fromOffset(sz, sz)
+        frame.Position = UDim2.new(0, 18, 0.5, -math.floor(sz * 0.5))
+        frame.BackgroundColor3 = Color3.fromRGB(8, 9, 13)
+        frame.BackgroundTransparency = 0.08
+        frame.BorderSizePixel = 0
+        frame.ClipsDescendants = true
+        frame.Active = true
+        frame.ZIndex = 90
+        frame.Visible = false
+        frame.Parent = parentGui
+
+        local stroke = Instance.new("UIStroke")
+        stroke.Color = Color3.fromRGB(48, 52, 66)
+        stroke.Thickness = 1
+        stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        stroke.Parent = frame
+
+        local hLine = Instance.new("Frame")
+        hLine.Name = "CrossH"
+        hLine.Size = UDim2.new(1, 0, 0, 1)
+        hLine.Position = UDim2.new(0, 0, 0.5, 0)
+        hLine.BackgroundColor3 = Color3.fromRGB(116, 179, 255)
+        hLine.BackgroundTransparency = 0.85
+        hLine.BorderSizePixel = 0
+        hLine.ZIndex = 91
+        hLine.Parent = frame
+
+        local vLine = Instance.new("Frame")
+        vLine.Name = "CrossV"
+        vLine.Size = UDim2.new(0, 1, 1, 0)
+        vLine.Position = UDim2.new(0.5, 0, 0, 0)
+        vLine.BackgroundColor3 = Color3.fromRGB(116, 179, 255)
+        vLine.BackgroundTransparency = 0.85
+        vLine.BorderSizePixel = 0
+        vLine.ZIndex = 91
+        vLine.Parent = frame
+
+        local title = Instance.new("TextLabel")
+        title.Name = "RadarLabel"
+        title.BackgroundTransparency = 1
+        title.Position = UDim2.fromOffset(4, 2)
+        title.Size = UDim2.fromOffset(52, 12)
+        title.Font = PIXEL_FONT or Enum.Font.Code
+        title.Text = "RADAR"
+        title.TextSize = 9
+        title.TextXAlignment = Enum.TextXAlignment.Left
+        title.TextColor3 = Color3.fromRGB(140, 148, 170)
+        title.ZIndex = 92
+        title.Parent = frame
+
+        local arrow = Instance.new("TextLabel")
+        arrow.Name = "CenterArrow"
+        arrow.BackgroundTransparency = 1
+        arrow.AnchorPoint = Vector2.new(0.5, 0.5)
+        arrow.Position = UDim2.fromScale(0.5, 0.5)
+        arrow.Size = UDim2.fromOffset(12, 12)
+        arrow.Font = PIXEL_FONT or Enum.Font.Code
+        arrow.Text = "^"
+        arrow.TextSize = 12
+        arrow.TextColor3 = Color3.fromRGB(242, 245, 255)
+        arrow.ZIndex = 94
+        arrow.Parent = frame
+
+        trackLocal(frame.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                radarDragging = true
+                radarDragStart = input.Position
+                radarStartPos = frame.Position
+            end
+        end))
+
+        trackLocal(UserInputService.InputChanged:Connect(function(input)
+            if not radarDragging or not radarFrame or not radarFrame.Parent then return end
+            if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                local delta = input.Position - radarDragStart
+                radarFrame.Position = UDim2.new(
+                    radarStartPos.X.Scale,
+                    radarStartPos.X.Offset + delta.X,
+                    radarStartPos.Y.Scale,
+                    radarStartPos.Y.Offset + delta.Y
+                )
+            end
+        end))
+
+        trackLocal(UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                radarDragging = false
+            end
+        end))
+
+        radarFrame = frame
+        radarCenterArrow = arrow
+        return frame
+    end
+
+    local function updateRadar(cam)
+        if not State.Enabled or not State.RadarEnabled or not cam then
+            if radarFrame then
+                radarFrame.Visible = false
+            end
+            return
+        end
+
+        local frame = ensureRadar()
+        if not frame then return end
+
+        local sz = math.clamp(State.RadarSize or 140, 80, 360)
+        if frame.Size.X.Offset ~= sz or frame.Size.Y.Offset ~= sz then
+            frame.Size = UDim2.fromOffset(sz, sz)
+        end
+        frame.Visible = true
+
+        local range = math.max(10, State.RadarRange or 150)
+        local half = sz * 0.5
+        local scale = (half - 6) / range
+
+        local camCF = cam.CFrame
+        local camLook = Vector3.new(camCF.LookVector.X, 0, camCF.LookVector.Z)
+        if camLook.Magnitude < 0.001 then
+            camLook = Vector3.new(0, 0, -1)
+        else
+            camLook = camLook.Unit
+        end
+        local camRight = Vector3.new(-camLook.Z, 0, camLook.X)
+
+        local localChar = LocalPlayer and LocalPlayer.Character
+        local localRoot = localChar and (localChar:FindFirstChild("HumanoidRootPart") or localChar.PrimaryPart)
+        local originPos = localRoot and localRoot.Position or camCF.Position
+
+        local seen = {}
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local char = plr.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local root = char and (char:FindFirstChild("HumanoidRootPart")
+                    or char:FindFirstChild("UpperTorso")
+                    or char:FindFirstChild("Torso")
+                    or char.PrimaryPart)
+                if root and (not hum or hum.Health > 0) then
+                    local sameTeam = (plr.Team ~= nil and LocalPlayer and LocalPlayer.Team ~= nil and not plr.Neutral and not LocalPlayer.Neutral and plr.Team == LocalPlayer.Team)
+                    if not (State.TeamCheck and sameTeam) then
+                        local offset = root.Position - originPos
+                        local flatDist = Vector2.new(offset.X, offset.Z).Magnitude
+                        if flatDist <= range then
+                            seen[plr] = true
+                            local dot = radarDots[plr]
+                            if not dot or not dot.Parent then
+                                dot = Instance.new("Frame")
+                                dot.Name = "Dot_" .. plr.Name
+                                dot.Size = UDim2.fromOffset(4, 4)
+                                dot.AnchorPoint = Vector2.new(0.5, 0.5)
+                                dot.BorderSizePixel = 0
+                                dot.ZIndex = 93
+                                dot.Parent = frame
+                                radarDots[plr] = dot
+                            end
+
+                            local rx = offset:Dot(camRight) * scale
+                            local ry = -offset:Dot(camLook) * scale
+                            local px = math.clamp(half + rx, 4, sz - 4)
+                            local py = math.clamp(half + ry, 4, sz - 4)
+
+                            dot.Position = UDim2.fromOffset(px, py)
+                            if sameTeam then
+                                dot.BackgroundColor3 = Color3.fromRGB(90, 210, 255)
+                            else
+                                local t = math.clamp(flatDist / range, 0, 1)
+                                dot.BackgroundColor3 = Color3.fromRGB(255, 75, 85):Lerp(Color3.fromRGB(255, 195, 80), t)
+                            end
+                            dot.Visible = true
+                        end
+                    end
+                end
+            end
+        end
+
+        for plr, dot in pairs(radarDots) do
+            if not seen[plr] then
+                if plr.Parent == nil then
+                    if dot and dot.Parent then
+                        pcall(function() dot:Destroy() end)
+                    end
+                    radarDots[plr] = nil
+                elseif dot then
+                    dot.Visible = false
+                end
+            end
+        end
+    end
+
     local function updateCrosshair(viewport)
         if not State.CrosshairEnabled then
             if crosshairLines then
@@ -1228,6 +1456,7 @@ return function(Ryn)
         local cam = workspace.CurrentCamera
         if cam then
             updateCrosshair(cam.ViewportSize)
+            updateRadar(cam)
         end
         updateCameraAndLight()
 
@@ -1457,6 +1686,7 @@ return function(Ryn)
         table.clear(activeDmgGuis)
         restoreLighting()
         restoreFOV()
+        destroyRadar()
         if localPointLight and localPointLight.Parent then
             pcall(function() localPointLight:Destroy() end)
             localPointLight = nil

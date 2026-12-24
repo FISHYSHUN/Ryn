@@ -105,6 +105,17 @@ return function(Ryn)
 
         -- 13. Air Swim
         AirSwimEnabled = false,
+
+        -- 14. EdgeJump
+        EdgeJumpEnabled = false,
+
+        -- 15. Blink (Anchor + Ghost Marker)
+        BlinkEnabled = false,
+        BlinkKey = Enum.KeyCode.None,
+
+        -- 16. FreeCam
+        FreeCamEnabled = false,
+        FreeCamSpeed = 48,
     }
 
     Movement.State = State
@@ -135,6 +146,24 @@ return function(Ryn)
     local noclipParts = {}
     local noclipDescConn = nil
     local noclipRemConn = nil
+
+    local edgeJumpRayParams = RaycastParams.new()
+    edgeJumpRayParams.FilterType = Enum.RaycastFilterType.Exclude
+    local edgeJumpLastChar = nil
+    local edgeJumpWasGrounded = false
+
+    local wasBlinking = false
+    local blinkSavedAnchored = false
+    local blinkGhostPart = nil
+
+    local wasFreeCam = false
+    local freeCamCFrame = nil
+    local freeCamPitch = 0
+    local freeCamYaw = 0
+    local origCameraType = nil
+    local origCameraSubject = nil
+    local freeCamSavedAnchored = false
+    local freeCamRotating = false
 
     local function getCharParts()
         local char = LocalPlayer and LocalPlayer.Character
@@ -250,6 +279,132 @@ return function(Ryn)
         if Ryn._Unloaded or gameProcessed or not State.DashEnabled then return end
         if input.KeyCode == State.DashKey then
             Movement:Dash()
+        end
+    end))
+
+    -- Blink keybind listener
+    trackLocal(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if Ryn._Unloaded or gameProcessed then return end
+        if State.BlinkKey ~= Enum.KeyCode.None and input.KeyCode == State.BlinkKey then
+            State.BlinkEnabled = not State.BlinkEnabled
+        end
+    end))
+
+    local function destroyBlinkGhost()
+        if blinkGhostPart then
+            pcall(function() blinkGhostPart:Destroy() end)
+            blinkGhostPart = nil
+        end
+    end
+
+    local function restoreBlink()
+        if wasBlinking then
+            wasBlinking = false
+            local _, _, root = getCharParts()
+            if root then
+                pcall(function() root.Anchored = blinkSavedAnchored end)
+            end
+        end
+        destroyBlinkGhost()
+    end
+
+    local function restoreFreeCam()
+        if wasFreeCam then
+            wasFreeCam = false
+            freeCamRotating = false
+            pcall(function() UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
+            local cam = workspace.CurrentCamera
+            local _, hum, root = getCharParts()
+            if cam then
+                pcall(function()
+                    cam.CameraType = origCameraType or Enum.CameraType.Custom
+                    if origCameraSubject and origCameraSubject.Parent then
+                        cam.CameraSubject = origCameraSubject
+                    elseif hum then
+                        cam.CameraSubject = hum
+                    end
+                end)
+            end
+            if root then
+                pcall(function() root.Anchored = freeCamSavedAnchored end)
+            end
+            origCameraType = nil
+            origCameraSubject = nil
+            freeCamCFrame = nil
+        end
+    end
+
+    -- FreeCam RMB look listeners
+    trackLocal(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if Ryn._Unloaded or not State.FreeCamEnabled or gameProcessed then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton2 then
+            freeCamRotating = true
+            pcall(function() UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition end)
+        end
+    end))
+
+    trackLocal(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton2 and freeCamRotating then
+            freeCamRotating = false
+            pcall(function() UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
+        end
+    end))
+
+    trackLocal(UserInputService.InputChanged:Connect(function(input)
+        if Ryn._Unloaded or not State.FreeCamEnabled or not freeCamRotating then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement then
+            local sens = 0.004
+            freeCamYaw -= input.Delta.X * sens
+            freeCamPitch = math.clamp(freeCamPitch - input.Delta.Y * sens, -math.rad(85), math.rad(85))
+        end
+    end))
+
+    trackLocal(RunService.RenderStepped:Connect(function(dt)
+        if Ryn._Unloaded then return end
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+
+        if State.FreeCamEnabled then
+            local _, _, root = getCharParts()
+            if not wasFreeCam then
+                wasFreeCam = true
+                origCameraType = cam.CameraType
+                origCameraSubject = cam.CameraSubject
+                freeCamCFrame = cam.CFrame
+                local rx, ry, _ = freeCamCFrame:ToOrientation()
+                freeCamPitch = rx
+                freeCamYaw = ry
+                if root then
+                    freeCamSavedAnchored = root.Anchored
+                    root.Anchored = true
+                else
+                    freeCamSavedAnchored = false
+                end
+            elseif root and not root.Anchored then
+                root.Anchored = true
+            end
+
+            cam.CameraType = Enum.CameraType.Scriptable
+            local rot = CFrame.Angles(0, freeCamYaw, 0) * CFrame.Angles(freeCamPitch, 0, 0)
+            local move = Vector3.zero
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += rot.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= rot.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += rot.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= rot.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.E) then move += Vector3.yAxis end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Q) then move -= Vector3.yAxis end
+            if move.Magnitude > 0 then
+                local spd = State.FreeCamSpeed or 48
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+                    spd *= 2
+                end
+                freeCamCFrame = CFrame.new(freeCamCFrame.Position + move.Unit * spd * dt) * rot
+            else
+                freeCamCFrame = CFrame.new(freeCamCFrame.Position) * rot
+            end
+            cam.CFrame = freeCamCFrame
+        elseif wasFreeCam then
+            restoreFreeCam()
         end
     end))
 
@@ -563,6 +718,8 @@ return function(Ryn)
             end
         elseif ghostPart then
             destroyGhost()
+        restoreBlink()
+        restoreFreeCam()
         end
 
         -- 11. Low-Gravity / Moon Jump
@@ -590,6 +747,53 @@ return function(Ryn)
         -- 13. Air Swim
         if State.AirSwimEnabled and hum then
             hum:ChangeState(Enum.HumanoidStateType.Swimming)
+        end
+
+        -- 14. EdgeJump (raycast slightly below feet while moving)
+        if State.EdgeJumpEnabled and not State.FlyEnabled and not State.FreeCamEnabled then
+            if edgeJumpLastChar ~= char then
+                edgeJumpLastChar = char
+                edgeJumpRayParams.FilterDescendantsInstances = char and { char } or {}
+                edgeJumpWasGrounded = false
+            end
+            local hit = workspace:Raycast(root.Position, Vector3.new(0, -3.6, 0), edgeJumpRayParams)
+            local groundedNow = (hit ~= nil) or (hum.FloorMaterial ~= Enum.Material.Air)
+            if edgeJumpWasGrounded and not hit and hum.FloorMaterial == Enum.Material.Air and hum.MoveDirection.Magnitude > 0.05 then
+                local st = hum:GetState()
+                if st ~= Enum.HumanoidStateType.Jumping and root.AssemblyLinearVelocity.Y <= 5 then
+                    hum:ChangeState(Enum.HumanoidStateType.Jumping)
+                end
+            end
+            edgeJumpWasGrounded = groundedNow
+        else
+            edgeJumpWasGrounded = false
+        end
+
+        -- 15. Blink (anchor root + spawn ghost marker at blink origin, release on toggle off)
+        if State.BlinkEnabled then
+            if not wasBlinking then
+                wasBlinking = true
+                blinkSavedAnchored = root.Anchored
+                root.Anchored = true
+                destroyBlinkGhost()
+                local g = Instance.new("Part")
+                g.Name = "RynBlinkMarker"
+                g.Anchored = true
+                g.CanCollide = false
+                g.CanQuery = false
+                g.CanTouch = false
+                g.Material = Enum.Material.ForceField
+                g.Size = Vector3.new(2.2, 5.2, 1.4)
+                g.Color = State.GhostColor
+                g.Transparency = State.GhostTransparency
+                g.CFrame = root.CFrame
+                g.Parent = workspace.CurrentCamera or workspace
+                blinkGhostPart = g
+            elseif not root.Anchored then
+                root.Anchored = true
+            end
+        elseif wasBlinking then
+            restoreBlink()
         end
     end))
 
@@ -693,6 +897,8 @@ return function(Ryn)
             end)
         end
         destroyGhost()
+        restoreBlink()
+        restoreFreeCam()
         if origGravity ~= nil then
             pcall(function() workspace.Gravity = origGravity end)
             origGravity = nil

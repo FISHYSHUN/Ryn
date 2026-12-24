@@ -38,7 +38,7 @@ return function(Ryn)
     local State = {
         Enabled = false,
         BlockSize = 4,
-        ToolMode = "Place", -- "Place" | "Break" | "Line" | "Wall" | "Floor" | "Box" | "HollowBox" | "Sphere" | "Stack" | "Paint"
+        ToolMode = "Place", -- "Place" | "Break" | "Line" | "Wall" | "Floor" | "Box" | "HollowBox" | "Sphere" | "Stack" | "Paint" | "Copy"
         MaterialPreset = "Stone",
         UseCustomColor = false,
         CustomColor = Color3.fromRGB(116, 179, 255),
@@ -50,7 +50,7 @@ return function(Ryn)
 
     Builder.State = State
     Builder.Presets = { "Stone", "Wood", "Dirt", "Grass", "Glass", "Obsidian", "Brick", "Neon" }
-    Builder.ToolModes = { "Place", "Break", "Line", "Wall", "Floor", "Box", "HollowBox", "Sphere", "Stack", "Paint" }
+    Builder.ToolModes = { "Place", "Break", "Line", "Wall", "Floor", "Box", "HollowBox", "Sphere", "Stack", "Paint", "Copy" }
 
     local blockFolder = nil
     local ghostPart = nil
@@ -59,6 +59,8 @@ return function(Ryn)
     local anchorBox = nil
     local regionBox = nil
     local anchorCell = nil -- Vector3 grid coordinate
+    local lastPreviewCell = nil
+    local savedSchematic = {} -- { { offset = Vector3, material, color, transparency, collide } }
     local blockMap = {}    -- ["x,y,z"] = Part
     local undoStack = {}   -- { { action = "add"|"remove", items = { { key, pos, size, color, material, transparency, collide } } } }
     local redoStack = {}
@@ -306,7 +308,7 @@ return function(Ryn)
     end
 
     local function isTwoPointMode(mode)
-        return mode == "Line" or mode == "Wall" or mode == "Floor" or mode == "Box" or mode == "HollowBox"
+        return mode == "Line" or mode == "Wall" or mode == "Floor" or mode == "Box" or mode == "HollowBox" or mode == "Copy"
     end
 
     local function computeRegionCells(mode, cellA, cellB)
@@ -416,12 +418,41 @@ return function(Ryn)
 
         local targetPos = hit.Position + hit.Normal * (State.BlockSize * 0.5)
         local targetCell = worldToCell(targetPos)
+        if mode == "Copy" and hit.Instance and hit.Instance:GetAttribute("RynBuilderBlock") then
+            targetCell = worldToCell(hit.Instance.Position)
+        end
 
         if isTwoPointMode(mode) then
             if not anchorCell then
                 anchorCell = targetCell
                 if Ryn.Notify then
                     Ryn:Notify({ Title = "Mass Build", Content = mode .. " start set. Click end point (RMB to cancel).", Type = "Info", Duration = 2 })
+                end
+            elseif mode == "Copy" then
+                local minX, maxX = math.min(anchorCell.X, targetCell.X), math.max(anchorCell.X, targetCell.X)
+                local minY, maxY = math.min(anchorCell.Y, targetCell.Y), math.max(anchorCell.Y, targetCell.Y)
+                local minZ, maxZ = math.min(anchorCell.Z, targetCell.Z), math.max(anchorCell.Z, targetCell.Z)
+                table.clear(savedSchematic)
+                for _, part in pairs(blockMap) do
+                    if part and part.Parent then
+                        local cell = worldToCell(part.Position)
+                        if cell.X >= minX and cell.X <= maxX
+                            and cell.Y >= minY and cell.Y <= maxY
+                            and cell.Z >= minZ and cell.Z <= maxZ
+                        then
+                            table.insert(savedSchematic, {
+                                offset = Vector3.new(cell.X - minX, cell.Y - minY, cell.Z - minZ),
+                                material = part.Material,
+                                color = part.Color,
+                                transparency = part.Transparency,
+                                collide = part.CanCollide,
+                            })
+                        end
+                    end
+                end
+                anchorCell = nil
+                if Ryn.Notify then
+                    Ryn:Notify({ Title = "Schematic", Content = "Copied " .. tostring(#savedSchematic) .. " blocks.", Type = "Success", Duration = 2 })
                 end
             else
                 local cells = computeRegionCells(mode, anchorCell, targetCell)
@@ -576,11 +607,12 @@ return function(Ryn)
         local s = State.BlockSize
         local isBreak = (mode == "Break" or mode == "Paint")
         local previewCell
-        if isBreak and hit.Instance and hit.Instance:GetAttribute("RynBuilderBlock") then
+        if (isBreak or mode == "Copy") and hit.Instance and hit.Instance:GetAttribute("RynBuilderBlock") then
             previewCell = worldToCell(hit.Instance.Position)
         else
             previewCell = worldToCell(hit.Position + hit.Normal * (s * 0.5))
         end
+        lastPreviewCell = previewCell
 
         local _, col = getActiveStyle()
         ghostPart.Size = Vector3.new(s, s, s)
@@ -608,6 +640,59 @@ return function(Ryn)
         end
     end))
 
+    function Builder:GetSchematicCount()
+        return #savedSchematic
+    end
+
+    function Builder:RotateSchematic()
+        if #savedSchematic == 0 then
+            return false
+        end
+        local minX, minZ = math.huge, math.huge
+        for _, entry in ipairs(savedSchematic) do
+            local o = entry.offset
+            local nx = o.Z
+            local nz = -o.X
+            entry.offset = Vector3.new(nx, o.Y, nz)
+            if nx < minX then minX = nx end
+            if nz < minZ then minZ = nz end
+        end
+        for _, entry in ipairs(savedSchematic) do
+            local o = entry.offset
+            entry.offset = Vector3.new(o.X - minX, o.Y, o.Z - minZ)
+        end
+        return true
+    end
+
+    function Builder:PasteSchematic()
+        if #savedSchematic == 0 then
+            return false
+        end
+        local originCell = lastPreviewCell
+        if not originCell then
+            local hit = getTargetRay()
+            if hit then
+                originCell = worldToCell(hit.Position + hit.Normal * (State.BlockSize * 0.5))
+            end
+        end
+        if not originCell then
+            return false
+        end
+        local added = {}
+        for _, entry in ipairs(savedSchematic) do
+            local targetCell = originCell + entry.offset
+            local rec = spawnBlockAtCell(targetCell, entry.material, entry.color, entry.transparency, entry.collide)
+            if rec then
+                table.insert(added, rec)
+            end
+        end
+        pushUndo("add", added)
+        if Ryn.Notify then
+            Ryn:Notify({ Title = "Schematic", Content = "Pasted " .. tostring(#added) .. " blocks.", Type = "Success", Duration = 2 })
+        end
+        return true
+    end
+
     function Builder:Set(key, val)
         if key == "ToolMode" or key == "BlockSize" then
             self:CancelAnchor()
@@ -629,6 +714,16 @@ return function(Ryn)
         if ghostPart and ghostPart.Parent then pcall(function() ghostPart:Destroy() end) end
         if anchorPart and anchorPart.Parent then pcall(function() anchorPart:Destroy() end) end
         if blockFolder and blockFolder.Parent then pcall(function() blockFolder:Destroy() end) end
+        ghostPart = nil
+        ghostBox = nil
+        anchorPart = nil
+        anchorBox = nil
+        regionBox = nil
+        blockFolder = nil
+        anchorCell = nil
+        lastPreviewCell = nil
+        equippedToolMode = nil
+        table.clear(savedSchematic)
         table.clear(blockMap)
         table.clear(undoStack)
         table.clear(redoStack)

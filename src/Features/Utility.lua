@@ -90,6 +90,8 @@ return function(Ryn)
         ChatAlertEnabled = false,
         ChatKeywords = "admin,mod,owner,ban,hack,cheat",
         InstantPromptEnabled = false,
+        RemoteSpyEnabled = false,
+        AntiFlingEnabled = false,
     }
 
     Utility.State = State
@@ -760,6 +762,27 @@ return function(Ryn)
             end
         end
 
+        -- Anti-Fling / Touch-Interest Guard
+        if State.AntiFlingEnabled then
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer and p.Character then
+                    for _, part in ipairs(p.Character:GetChildren()) do
+                        if part:IsA("BasePart") then
+                            if part.CanTouch then
+                                pcall(function() part.CanTouch = false end)
+                            end
+                        end
+                    end
+                end
+            end
+            if myRoot and not State.WalkFling then
+                local av = myRoot.AssemblyAngularVelocity
+                if av.Magnitude > 18 then
+                    myRoot.AssemblyAngularVelocity = Vector3.zero
+                end
+            end
+        end
+
         -- WalkFling
         if State.WalkFling and myRoot then
             wasWalkFling = true
@@ -1046,6 +1069,64 @@ return function(Ryn)
         return false
     end
 
+    -- 14. Lightweight Remote Spy / Event Monitor
+    local remoteLogs = {}
+    local spyHookInstalled = false
+    local spyOrigNamecall = nil
+
+    local function formatRemoteArgs(args)
+        local parts = {}
+        for i = 1, math.min(#args, 4) do
+            local a = args[i]
+            if typeof(a) == "Instance" then
+                table.insert(parts, a:GetFullName())
+            elseif type(a) == "string" then
+                table.insert(parts, '"' .. a:sub(1, 24) .. '"')
+            else
+                table.insert(parts, tostring(a))
+            end
+        end
+        if #args > 4 then
+            table.insert(parts, "...")
+        end
+        return table.concat(parts, ", ")
+    end
+
+    local function ensureRemoteSpyHook()
+        if spyHookInstalled then return end
+        if typeof(hookmetamethod) ~= "function" or typeof(getnamecallmethod) ~= "function" or typeof(checkcaller) ~= "function" then
+            return
+        end
+        pcall(function()
+            local orig
+            orig = hookmetamethod(game, "__namecall", function(self, ...)
+                if not Ryn._Unloaded and State.RemoteSpyEnabled and not checkcaller() then
+                    local method = getnamecallmethod()
+                    if method == "FireServer" or method == "InvokeServer" then
+                        local rName = typeof(self) == "Instance" and self.Name or "Remote"
+                        local summary = formatRemoteArgs({ ... })
+                        local line = string.format("[%s] %s(%s)", method, rName, summary)
+                        table.insert(remoteLogs, line)
+                        if #remoteLogs > 60 then
+                            table.remove(remoteLogs, 1)
+                        end
+                    end
+                end
+                return orig(self, ...)
+            end)
+            spyOrigNamecall = orig
+            spyHookInstalled = true
+        end)
+    end
+
+    function Utility:GetRemoteLogs()
+        return remoteLogs
+    end
+
+    function Utility:ClearRemoteLogs()
+        table.clear(remoteLogs)
+    end
+
     function Utility:Set(keyOrTable, value)
         if type(keyOrTable) == "table" then
             for k, v in pairs(keyOrTable) do
@@ -1070,6 +1151,9 @@ return function(Ryn)
                 self:SetGameVolume(value)
             else
                 State[keyOrTable] = value
+                if keyOrTable == "RemoteSpyEnabled" and value then
+                    ensureRemoteSpyHook()
+                end
             end
         end
         return self
@@ -1102,6 +1186,13 @@ return function(Ryn)
             if root then
                 pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
             end
+        end
+        if spyHookInstalled and spyOrigNamecall and typeof(hookmetamethod) == "function" then
+            pcall(function()
+                hookmetamethod(game, "__namecall", spyOrigNamecall)
+            end)
+            spyHookInstalled = false
+            spyOrigNamecall = nil
         end
         if State.SpectateTarget then
             self:StopSpectate()

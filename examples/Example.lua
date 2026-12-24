@@ -261,6 +261,44 @@ AimTuning:AddSlider({
     end,
 })
 AimTuning:AddToggle({
+    Name = "Auto-Reload",
+    Flag = "AimAutoReload",
+    Default = false,
+    Callback = function(v)
+        Ryn.Aiming.Config.AutoReloadEnabled = v
+    end,
+})
+AimTuning:AddToggle({
+    Name = "Recoil Control",
+    Flag = "AimRecoilControl",
+    Default = false,
+    Callback = function(v)
+        Ryn.Aiming.Config.RecoilControlEnabled = v
+    end,
+})
+AimTuning:AddSlider({
+    Name = "Recoil Pull Y",
+    Flag = "AimRecoilPullY",
+    Min = 0,
+    Max = 20,
+    Increment = 0.5,
+    Default = 4,
+    Callback = function(v)
+        Ryn.Aiming.Config.RecoilPullY = v
+    end,
+})
+AimTuning:AddSlider({
+    Name = "Recoil Pull X",
+    Flag = "AimRecoilPullX",
+    Min = -10,
+    Max = 10,
+    Increment = 0.5,
+    Default = 0,
+    Callback = function(v)
+        Ryn.Aiming.Config.RecoilPullX = v
+    end,
+})
+AimTuning:AddToggle({
     Name = "Team Check",
     Flag = "AimTeamCheck",
     Default = true,
@@ -513,6 +551,22 @@ EspRight:AddToggle({
     Flag = "EspOOF",
     Default = false,
     Callback = function(v) Ryn.Visuals:Set("OOFArrowsEnabled", v) end,
+})
+EspRight:AddToggle({
+    Name = "Radar Minimap",
+    Flag = "EspRadar",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("RadarEnabled", v) end,
+})
+EspRight:AddSlider({
+    Name = "Radar Range",
+    Flag = "EspRadarRange",
+    Min = 50,
+    Max = 500,
+    Increment = 10,
+    Suffix = "st",
+    Default = 150,
+    Callback = function(v) Ryn.Visuals:Set("RadarRange", v) end,
 })
 
 local WorldSub = VisualsTab:AddSubTab({ Name = "World", Icon = "Palette" })
@@ -813,6 +867,33 @@ MoveRight:AddToggle({
     Default = false,
     Callback = function(v) Ryn.Movement:Set("NoFallDamageEnabled", v) end,
 })
+MoveRight:AddToggle({
+    Name = "Edge Jump",
+    Flag = "MoveEdgeJump",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("EdgeJumpEnabled", v) end,
+})
+MoveRight:AddToggle({
+    Name = "Blink / Fake Lag",
+    Flag = "MoveBlink",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("BlinkEnabled", v) end,
+})
+MoveRight:AddToggle({
+    Name = "FreeCam",
+    Flag = "MoveFreeCam",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("FreeCamEnabled", v) end,
+})
+MoveRight:AddSlider({
+    Name = "FreeCam Speed",
+    Flag = "MoveFreeCamSpeed",
+    Min = 15,
+    Max = 200,
+    Increment = 5,
+    Default = 60,
+    Callback = function(v) Ryn.Movement:Set("FreeCamSpeed", v) end,
+})
 
 -- ============================================================================
 -- TAB 5: UTILITY
@@ -1009,6 +1090,31 @@ UtilMisc:AddToggle({
     Flag = "UtilInstantPrompt",
     Default = false,
     Callback = function(v) Ryn.Utility:Set("InstantPromptEnabled", v) end,
+})
+UtilMisc:AddToggle({
+    Name = "Anti-Fling Guard",
+    Flag = "UtilAntiFling",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("AntiFlingEnabled", v) end,
+})
+UtilMisc:AddToggle({
+    Name = "Remote Spy",
+    Flag = "UtilRemoteSpy",
+    Default = false,
+    Callback = function(v) Ryn.Utility:Set("RemoteSpyEnabled", v) end,
+})
+UtilMisc:AddButton({
+    Name = "Show Latest Remote Call",
+    Callback = function()
+        local logs = Ryn.Utility:GetRemoteLogs()
+        local last = logs[#logs]
+        Ryn:Notify({
+            Title = "Remote Spy (" .. tostring(#logs) .. ")",
+            Content = last or "No remotes captured yet.",
+            Type = last and "Info" or "Warning",
+            Duration = 3,
+        })
+    end,
 })
 UtilMisc:AddButton({
     Name = "Teleport to Selected Player",
@@ -1734,6 +1840,21 @@ BuildRight:AddButton({
     Callback = function()
         Ryn.Builder:ClearAll()
         Ryn:Notify({ Title = "Builder", Content = "Cleared all placed blocks (Undo available).", Type = "Info", Duration = 2 })
+    end,
+})
+BuildRight:AddButton({
+    Name = "Paste Schematic",
+    Callback = function()
+        if not Ryn.Builder:PasteSchematic() then
+            Ryn:Notify({ Title = "Builder", Content = "Use Copy mode to select 2 corners first.", Type = "Warning", Duration = 2 })
+        end
+    end,
+})
+BuildRight:AddButton({
+    Name = "Rotate Schematic (90°)",
+    Callback = function()
+        Ryn.Builder:RotateSchematic()
+        Ryn:Notify({ Title = "Builder", Content = "Rotated schematic 90° (" .. tostring(Ryn.Builder:GetSchematicCount()) .. " blocks).", Type = "Info", Duration = 1.5 })
     end,
 })
 

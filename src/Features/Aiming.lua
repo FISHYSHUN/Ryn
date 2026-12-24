@@ -15,6 +15,12 @@ return function(Ryn)
     local track = Ryn._Internal.track
     local create = Ryn._Internal.create
     local RootGui = Ryn._Internal.RootGui
+    local okVim, VirtualInputManager = pcall(function()
+        return Services.VirtualInputManager or game:GetService("VirtualInputManager")
+    end)
+    if not okVim then
+        VirtualInputManager = nil
+    end
 
     local Aiming = {
         Config = {
@@ -45,9 +51,14 @@ return function(Ryn)
             TriggerbotEnabled = false,
             TriggerbotDelayMs = 40,
             TriggerbotRange = 500,
+            AutoReloadEnabled = false,
+            RecoilControlEnabled = false,
+            RecoilPullY = 0,
+            RecoilPullX = 0,
             Key = Enum.UserInputType.MouseButton2,
         },
         _LastTriggerTime = 0,
+        _LastReloadTime = 0,
         _State = {
             Target = nil,
             TargetName = "None",
@@ -805,6 +816,78 @@ return function(Ryn)
         end
     end
 
+    local AMMO_NAMES = { "Ammo", "Mag", "Clip" }
+
+    local function getToolAmmo(tool)
+        for _, name in ipairs(AMMO_NAMES) do
+            local attr = tool:GetAttribute(name)
+            if type(attr) == "number" then
+                return attr
+            end
+        end
+        for _, name in ipairs(AMMO_NAMES) do
+            local child = tool:FindFirstChild(name, true)
+            if child and child:IsA("ValueBase") and type(child.Value) == "number" then
+                return child.Value
+            end
+        end
+        return nil
+    end
+
+    local function runAutoReload()
+        if not Aiming.Config.AutoReloadEnabled or not VirtualInputManager then
+            return
+        end
+        if UserInputService:GetFocusedTextBox() then
+            return
+        end
+        local now = os.clock()
+        if now - (Aiming._LastReloadTime or 0) < 1 then
+            return
+        end
+        local character = LocalPlayer and LocalPlayer.Character
+        local tool = character and character:FindFirstChildOfClass("Tool")
+        if not tool then
+            return
+        end
+        local ammo = getToolAmmo(tool)
+        if ammo ~= nil and ammo <= 0 then
+            Aiming._LastReloadTime = now
+            pcall(function()
+                VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.R, false, game)
+                task.delay(0.05, function()
+                    if not Aiming._Destroyed and VirtualInputManager then
+                        pcall(function()
+                            VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.R, false, game)
+                        end)
+                    end
+                end)
+            end)
+        end
+    end
+
+    local function runRecoilControl(cam, dt)
+        if not Aiming.Config.RecoilControlEnabled or not cam then
+            return
+        end
+        if UserInputService:GetFocusedTextBox() then
+            return
+        end
+        if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+            return
+        end
+        local pullY = tonumber(Aiming.Config.RecoilPullY) or 0
+        local pullX = tonumber(Aiming.Config.RecoilPullX) or 0
+        if pullY == 0 and pullX == 0 then
+            return
+        end
+        local cf = cam.CFrame
+        local pos = cf.Position
+        local pitch = -math.rad(pullY) * dt
+        local yaw = -math.rad(pullX) * dt
+        cam.CFrame = CFrame.Angles(0, yaw, 0) * (cf - pos) * CFrame.Angles(pitch, 0, 0) + pos
+    end
+
     local function onRenderStep(dt)
         if Ryn._Unloaded or Aiming._Destroyed then
             Aiming:Destroy()
@@ -814,6 +897,8 @@ return function(Ryn)
         frameCounter += 1
         local cam = getCamera()
         runTriggerbot(cam)
+        runAutoReload()
+        runRecoilControl(cam, dt)
 
         local enabled = Aiming.Config.Enabled
         updateFOVVisual(enabled and Aiming.Config.ShowFOV)
@@ -887,6 +972,8 @@ return function(Ryn)
         resetFlick()
         resetBezier()
         self._StickyPlayer = nil
+        self._LastTriggerTime = 0
+        self._LastReloadTime = 0
     end
 
     function Aiming:Destroy()
