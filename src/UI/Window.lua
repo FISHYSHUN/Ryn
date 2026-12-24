@@ -3347,11 +3347,11 @@ return function(Ryn)
             closeActivePopup()
             cmdPaletteOpen = true
 
-            local targetW, targetH = 420, 290
+            local targetW, targetH = 460, 82
             local oledBox = create("Frame", {
                 Name = "RynCommandBar",
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.fromScale(0.5, 0.44),
+                AnchorPoint = Vector2.new(0.5, 1),
+                Position = UDim2.new(0.5, 0, 1, -18),
                 Size = UDim2.fromOffset(0, 0),
                 BackgroundColor3 = Color3.fromRGB(0, 0, 0),
                 BackgroundTransparency = 0,
@@ -3369,67 +3369,109 @@ return function(Ryn)
             local strokeGrad = create("UIGradient", {
                 Color = ColorSequence.new({
                     ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-                    ColorSequenceKeypoint.new(0.35, Color3.fromRGB(130, 185, 255)),
+                    ColorSequenceKeypoint.new(0.35, Color3.fromRGB(115, 185, 245)),
                     ColorSequenceKeypoint.new(0.65, Color3.fromRGB(255, 255, 255)),
-                    ColorSequenceKeypoint.new(1, Color3.fromRGB(160, 210, 255)),
+                    ColorSequenceKeypoint.new(1, Color3.fromRGB(95, 165, 225)),
                 }),
                 Rotation = 0,
             }, outline)
 
-            local gradConn = RunService.RenderStepped:Connect(function(dt)
-                if not strokeGrad or not strokeGrad.Parent then return end
-                strokeGrad.Rotation = (strokeGrad.Rotation + dt * 95) % 360
-            end)
-
-            local titleLbl = create("TextLabel", {
+            -- Dark Water-Flowing Cave Pixel-Art Background (28x6 pixel grid)
+            local cols, gridRows = 28, 6
+            local bgGrid = create("Frame", {
+                Name = "WaterCaveBg",
                 BackgroundTransparency = 1,
-                Position = UDim2.fromOffset(10, 6),
-                Size = UDim2.new(1, -20, 0, 16),
-                Font = PIXEL_FONT,
-                Text = "COMMAND PALETTE",
-                TextColor3 = Color3.fromRGB(255, 255, 255),
-                TextSize = 11,
-                TextXAlignment = Enum.TextXAlignment.Center,
-                ZIndex = 131,
+                Size = UDim2.fromScale(1, 1),
+                ZIndex = 130,
             }, oledBox)
+            local pixelCells = {}
+            for y = 1, gridRows do
+                pixelCells[y] = {}
+                for x = 1, cols do
+                    local cell = create("Frame", {
+                        BorderSizePixel = 0,
+                        Position = UDim2.fromScale((x - 1) / cols, (y - 1) / gridRows),
+                        Size = UDim2.fromScale(1 / cols + 0.002, 1 / gridRows + 0.004),
+                        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                        BackgroundTransparency = 0.25,
+                        ZIndex = 130,
+                    }, bgGrid)
+                    pixelCells[y][x] = cell
+                end
+            end
+
+            local animAccum = 0
+            local animT = 0
+            local gradConn = RunService.RenderStepped:Connect(function(dt)
+                if strokeGrad and strokeGrad.Parent then
+                    strokeGrad.Rotation = (strokeGrad.Rotation + dt * 95) % 360
+                end
+                animAccum = animAccum + dt
+                if animAccum < 0.05 then return end
+                animT = animT + animAccum
+                animAccum = 0
+
+                for y = 1, gridRows do
+                    for x = 1, cols do
+                        local cell = pixelCells[y][x]
+                        if y <= 2 then
+                            -- Dark cave ceiling with subtle stalactite silhouette
+                            local rock = ((x * 7 + y * 13) % 5 == 0) and 10 or 3
+                            local pulse = math.floor((math.sin(animT * 1.1 + x * 0.4) * 0.5 + 0.5) * 4)
+                            cell.BackgroundColor3 = Color3.fromRGB(rock, rock + pulse, rock + pulse * 2)
+                            cell.BackgroundTransparency = 0.18
+                        else
+                            -- Flowing dark cave water waves
+                            local wave = math.sin(x * 0.42 - animT * 2.6 + y * 0.85)
+                                + 0.55 * math.cos(x * 0.24 - animT * 1.4 - y * 0.6)
+                            local norm = math.clamp((wave + 1.55) / 3.1, 0, 1)
+                            local r = math.floor(2 + norm * norm * 24)
+                            local g = math.floor(6 + norm * 48)
+                            local b = math.floor(12 + norm * 88)
+                            cell.BackgroundColor3 = Color3.fromRGB(r, g, b)
+                            cell.BackgroundTransparency = 0.22 + (1 - norm) * 0.3
+                        end
+                    end
+                end
+            end)
 
             local searchBox = create("TextBox", {
                 BackgroundTransparency = 1,
                 BorderSizePixel = 0,
-                Position = UDim2.fromOffset(12, 24),
-                Size = UDim2.new(1, -24, 0, 24),
+                Position = UDim2.fromOffset(10, 4),
+                Size = UDim2.new(1, -20, 0, 22),
                 Font = MONO_FONT,
                 PlaceholderText = "cmd <number|boolean>  (e.g. walkspeed 50, fly true)",
-                PlaceholderColor3 = Color3.fromRGB(125, 132, 148),
+                PlaceholderColor3 = Color3.fromRGB(130, 145, 165),
                 Text = tostring(initialText or ""),
                 TextColor3 = Color3.fromRGB(255, 255, 255),
-                TextSize = 12,
+                TextSize = 11,
                 ClearTextOnFocus = false,
                 TextXAlignment = Enum.TextXAlignment.Center,
-                ZIndex = 131,
+                ZIndex = 132,
             }, oledBox)
 
             local divider = create("Frame", {
                 BorderSizePixel = 0,
-                Position = UDim2.fromOffset(18, 50),
-                Size = UDim2.new(1, -36, 0, 1),
+                Position = UDim2.fromOffset(16, 28),
+                Size = UDim2.new(1, -32, 0, 1),
                 BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-                BackgroundTransparency = 0.75,
-                ZIndex = 131,
+                BackgroundTransparency = 0.72,
+                ZIndex = 132,
             }, oledBox)
 
             local listScroll = create("ScrollingFrame", {
                 BackgroundTransparency = 1,
                 BorderSizePixel = 0,
-                Position = UDim2.fromOffset(10, 56),
-                Size = UDim2.new(1, -20, 1, -64),
+                Position = UDim2.fromOffset(10, 32),
+                Size = UDim2.new(1, -20, 0, 46),
                 CanvasSize = UDim2.new(0, 0, 0, 0),
                 AutomaticCanvasSize = Enum.AutomaticSize.Y,
                 ScrollBarThickness = 2,
                 ScrollBarImageColor3 = Color3.fromRGB(255, 255, 255),
-                ZIndex = 131,
+                ZIndex = 132,
             }, oledBox)
-            create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, listScroll)
+            create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, listScroll)
 
             local rowItems = {}
             local topMeta = nil
