@@ -8,6 +8,7 @@ return function(Ryn)
     local Services = Ryn._Services
     local UserInputService = Services.UserInputService
     local RunService = Services.RunService
+    local TweenService = Services.TweenService or Services.getService("TweenService")
     local TextService = nil
     pcall(function()
         TextService = Services.TextService or Services.getService("TextService")
@@ -1935,23 +1936,50 @@ return function(Ryn)
                 ZIndex = 14,
             }, itemsHolder)
 
-            local hint = create("TextLabel", {
+            local headerBar = create("Frame", {
                 BackgroundTransparency = 1,
                 Size = UDim2.new(1, 0, 0, 16),
-                Font = MONO_FONT,
-                Text = "RMB any control to pin • RMB item to remove",
-                TextSize = 10,
-                TextXAlignment = Enum.TextXAlignment.Left,
                 ZIndex = 15,
             }, wrap)
+
+            local hint = create("TextLabel", {
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, -46, 1, 0),
+                Font = MONO_FONT,
+                Text = "RMB control to pin • RMB row to remove",
+                TextSize = 10,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 15,
+            }, headerBar)
             bindTheme(hint, { TextColor3 = "TextMuted" })
+
+            local clearBtn = create("TextButton", {
+                BackgroundTransparency = 1,
+                Position = UDim2.new(1, -44, 0, 0),
+                Size = UDim2.fromOffset(44, 16),
+                Font = MONO_FONT,
+                Text = "[Clear]",
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Right,
+                ZIndex = 16,
+            }, headerBar)
+            bindTheme(clearBtn, { TextColor3 = "TextMuted" })
+            clearBtn.MouseButton1Click:Connect(function()
+                for key, meta in pairs(Ryn._ControlMeta) do
+                    Ryn._Bookmarks[key] = nil
+                    meta.Uses = 0
+                    meta.HiddenFromHome = false
+                end
+                notifyBookmarkListeners()
+            end)
 
             local _, boxBody = createPixelBox(wrap, {
                 Name = "BookmarkContainer",
                 Position = UDim2.fromOffset(0, 18),
                 Size = UDim2.new(1, 0, 0, listHeight),
                 ZIndex = 15,
-            }, "OuterBorder", "InnerBorder", "TabBar")
+            }, "OuterBorder", "InnerBorder", "Main")
 
             local scroll = create("ScrollingFrame", {
                 BackgroundTransparency = 1,
@@ -1966,13 +1994,13 @@ return function(Ryn)
 
             create("UIListLayout", {
                 SortOrder = Enum.SortOrder.LayoutOrder,
-                Padding = UDim.new(0, 3),
+                Padding = UDim.new(0, 2),
             }, scroll)
             create("UIPadding", {
-                PaddingLeft = UDim.new(0, 5),
-                PaddingRight = UDim.new(0, 5),
-                PaddingTop = UDim.new(0, 5),
-                PaddingBottom = UDim.new(0, 5),
+                PaddingLeft = UDim.new(0, 4),
+                PaddingRight = UDim.new(0, 4),
+                PaddingTop = UDim.new(0, 4),
+                PaddingBottom = UDim.new(0, 4),
             }, scroll)
 
             local BookmarkObj = { Type = "BookmarkList" }
@@ -2027,7 +2055,7 @@ return function(Ryn)
                 if #combined == 0 then
                     local empty = create("TextLabel", {
                         BackgroundTransparency = 1,
-                        Size = UDim2.new(1, 0, 0, 24),
+                        Size = UDim2.new(1, 0, 0, 32),
                         Font = MONO_FONT,
                         Text = "No pinned or used controls yet.",
                         TextSize = 11,
@@ -2041,57 +2069,66 @@ return function(Ryn)
 
                 for idx, item in ipairs(combined) do
                     local meta = item.meta
-                    local _, rBody = createPixelBox(scroll, {
+                    local rowBtn = create("TextButton", {
                         Name = "BmRow_" .. idx,
                         LayoutOrder = idx,
-                        Size = UDim2.new(1, 0, 0, 22),
-                        ZIndex = 17,
-                    }, "OuterBorder", "InnerBorder", "ControlBg")
-
-                    local rowBtn = create("TextButton", {
                         BackgroundTransparency = 1,
-                        Size = UDim2.fromScale(1, 1),
+                        BorderSizePixel = 0,
+                        Size = UDim2.new(1, 0, 0, 20),
                         Text = "",
-                        ZIndex = 18,
-                    }, rBody)
+                        AutoButtonColor = false,
+                        ZIndex = 17,
+                    }, scroll)
 
-                    local badge = item.isPinned and "[★]" or ("[" .. tostring(meta.Uses) .. "]")
+                    local glyph = item.isPinned and "★" or "•"
                     local nameLbl = create("TextLabel", {
                         BackgroundTransparency = 1,
-                        Position = UDim2.fromOffset(6, 0),
-                        Size = UDim2.new(1, -68, 1, 0),
+                        Position = UDim2.fromOffset(4, 0),
+                        Size = UDim2.new(1, -64, 1, 0),
                         Font = MONO_FONT,
-                        Text = badge .. " " .. meta.Name,
+                        Text = glyph .. " " .. meta.Name,
                         TextSize = 11,
                         TextTruncate = Enum.TextTruncate.AtEnd,
                         TextXAlignment = Enum.TextXAlignment.Left,
-                        ZIndex = 19,
+                        ZIndex = 18,
                     }, rowBtn)
                     bindTheme(nameLbl, { TextColor3 = item.isPinned and "Accent" or "Text" })
 
                     local stateTxt, stateColor = formatState(meta)
                     local stateLbl = create("TextLabel", {
                         BackgroundTransparency = 1,
-                        Position = UDim2.new(1, -58, 0, 0),
-                        Size = UDim2.fromOffset(52, 22),
+                        Position = UDim2.new(1, -56, 0, 0),
+                        Size = UDim2.fromOffset(52, 20),
                         Font = MONO_FONT,
                         Text = stateTxt,
                         TextSize = 10,
                         TextTruncate = Enum.TextTruncate.AtEnd,
                         TextXAlignment = Enum.TextXAlignment.Right,
-                        ZIndex = 19,
+                        ZIndex = 18,
                     }, rowBtn)
                     bindTheme(stateLbl, { TextColor3 = stateColor })
 
+                    local sep = create("Frame", {
+                        BorderSizePixel = 0,
+                        Position = UDim2.new(0, 2, 1, -1),
+                        Size = UDim2.new(1, -4, 0, 1),
+                        BackgroundTransparency = 0.65,
+                        ZIndex = 17,
+                    }, rowBtn)
+                    bindTheme(sep, { BackgroundColor3 = "InnerBorder" })
+
                     rowBtn.MouseEnter:Connect(function()
-                        bindTheme(rBody, { BackgroundColor3 = "ControlHover" })
+                        rowBtn.BackgroundTransparency = 0.35
+                        bindTheme(rowBtn, { BackgroundColor3 = "ControlHover" })
                     end)
                     rowBtn.MouseLeave:Connect(function()
-                        bindTheme(rBody, { BackgroundColor3 = "ControlBg" })
+                        rowBtn.BackgroundTransparency = 1
                     end)
                     rowBtn.MouseButton1Click:Connect(function()
                         if meta.Invoke then
                             meta.Invoke()
+                        elseif Window and Window.OpenCommandBar then
+                            Window:OpenCommandBar(meta.Name .. " ")
                         end
                     end)
                     rowBtn.InputBegan:Connect(function(input)
@@ -2100,7 +2137,7 @@ return function(Ryn)
                         end
                     end)
 
-                    table.insert(rows, rBody.Parent)
+                    table.insert(rows, rowBtn)
                 end
             end
 
@@ -3266,96 +3303,230 @@ return function(Ryn)
             return Tab
         end
 
-        -- Quick Command Palette (Semicolon keybind or Window:OpenCommandBar())
-        function Window:OpenCommandBar()
+        -- Quick Command Palette (Bindable Key, OLED Box, White Outline + Animated Gradient, Ease-Back Appear)
+        local cmdKey = Enum.KeyCode.Semicolon
+        local cmdPaletteOpen = false
+
+        function Window:SetCommandKey(keyCode)
+            if typeof(keyCode) == "EnumItem" and keyCode.EnumType == Enum.KeyCode then
+                cmdKey = keyCode
+            end
+        end
+
+        function Window:OpenCommandBar(initialText)
+            if cmdPaletteOpen then
+                closeActivePopup()
+                return
+            end
             closeActivePopup()
-            local view = OverlayLayer.AbsoluteSize
-            local vw = (view and view.X > 0) and view.X or 1920
-            local vh = (view and view.Y > 0) and view.Y or 1080
-            local w, h = 360, 250
-            local px = math.floor((vw - w) * 0.5)
-            local py = math.floor(vh * 0.22)
+            cmdPaletteOpen = true
 
-            local popOuter, popBody = createPixelBox(OverlayLayer, {
+            local targetW, targetH = 420, 290
+            local oledBox = create("Frame", {
                 Name = "RynCommandBar",
-                Position = UDim2.fromOffset(px, py),
-                Size = UDim2.fromOffset(w, h),
-                ZIndex = 130,
-            }, "OuterBorder", "AccentDark", "Main")
-
-            local searchBox = create("TextBox", {
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.fromScale(0.5, 0.44),
+                Size = UDim2.fromOffset(0, 0),
+                BackgroundColor3 = Color3.fromRGB(0, 0, 0),
                 BackgroundTransparency = 0,
                 BorderSizePixel = 0,
-                Position = UDim2.fromOffset(8, 8),
-                Size = UDim2.new(1, -16, 0, 24),
-                Font = MONO_FONT,
-                PlaceholderText = "Command Palette (type to filter, Enter to run)...",
-                Text = "",
+                ClipsDescendants = true,
+                ZIndex = 130,
+            }, OverlayLayer)
+
+            local outline = create("UIStroke", {
+                Color = Color3.fromRGB(255, 255, 255),
+                Thickness = 1.5,
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+            }, oledBox)
+
+            local strokeGrad = create("UIGradient", {
+                Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+                    ColorSequenceKeypoint.new(0.35, Color3.fromRGB(130, 185, 255)),
+                    ColorSequenceKeypoint.new(0.65, Color3.fromRGB(255, 255, 255)),
+                    ColorSequenceKeypoint.new(1, Color3.fromRGB(160, 210, 255)),
+                }),
+                Rotation = 0,
+            }, outline)
+
+            local gradConn = RunService.RenderStepped:Connect(function(dt)
+                if not strokeGrad or not strokeGrad.Parent then return end
+                strokeGrad.Rotation = (strokeGrad.Rotation + dt * 95) % 360
+            end)
+
+            local titleLbl = create("TextLabel", {
+                BackgroundTransparency = 1,
+                Position = UDim2.fromOffset(10, 6),
+                Size = UDim2.new(1, -20, 0, 16),
+                Font = PIXEL_FONT,
+                Text = "COMMAND PALETTE",
+                TextColor3 = Color3.fromRGB(255, 255, 255),
                 TextSize = 11,
-                ClearTextOnFocus = false,
-                TextXAlignment = Enum.TextXAlignment.Left,
+                TextXAlignment = Enum.TextXAlignment.Center,
                 ZIndex = 131,
-            }, popBody)
-            bindTheme(searchBox, { BackgroundColor3 = "ControlBg", TextColor3 = "Text", PlaceholderColor3 = "TextMuted" })
+            }, oledBox)
+
+            local searchBox = create("TextBox", {
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                Position = UDim2.fromOffset(12, 24),
+                Size = UDim2.new(1, -24, 0, 24),
+                Font = MONO_FONT,
+                PlaceholderText = "cmd <number|boolean>  (e.g. walkspeed 50, fly true)",
+                PlaceholderColor3 = Color3.fromRGB(125, 132, 148),
+                Text = tostring(initialText or ""),
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+                TextSize = 12,
+                ClearTextOnFocus = false,
+                TextXAlignment = Enum.TextXAlignment.Center,
+                ZIndex = 131,
+            }, oledBox)
+
+            local divider = create("Frame", {
+                BorderSizePixel = 0,
+                Position = UDim2.fromOffset(18, 50),
+                Size = UDim2.new(1, -36, 0, 1),
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                BackgroundTransparency = 0.75,
+                ZIndex = 131,
+            }, oledBox)
 
             local listScroll = create("ScrollingFrame", {
                 BackgroundTransparency = 1,
                 BorderSizePixel = 0,
-                Position = UDim2.fromOffset(8, 38),
-                Size = UDim2.new(1, -16, 1, -46),
+                Position = UDim2.fromOffset(10, 56),
+                Size = UDim2.new(1, -20, 1, -64),
                 CanvasSize = UDim2.new(0, 0, 0, 0),
                 AutomaticCanvasSize = Enum.AutomaticSize.Y,
-                ScrollBarThickness = 3,
+                ScrollBarThickness = 2,
+                ScrollBarImageColor3 = Color3.fromRGB(255, 255, 255),
                 ZIndex = 131,
-            }, popBody)
-            bindTheme(listScroll, { ScrollBarImageColor3 = "AccentDark" })
+            }, oledBox)
             create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, listScroll)
 
             local rowItems = {}
             local topMeta = nil
+            local parsedArg = nil
 
-            local function rebuild(query)
+            local function formatCmdSignature(meta)
+                if meta.Kind == "Slider" and meta.Option then
+                    return string.format("%s  <number>  [%s]", meta.Name, tostring(meta.Option.Value))
+                elseif meta.Kind == "Toggle" and meta.Option then
+                    return string.format("%s  <boolean>  [%s]", meta.Name, meta.Option.Value and "true" or "false")
+                elseif meta.Kind == "Dropdown" and meta.Option then
+                    local v = type(meta.Option.Value) == "table" and "multi" or tostring(meta.Option.Value or "...")
+                    return string.format("%s  <option>  [%s]", meta.Name, v)
+                end
+                return string.format("%s  <action>", meta.Name)
+            end
+
+            local function parseQuery(raw)
+                local trimmed = (raw or ""):match("^%s*(.-)%s*$") or ""
+                local cmdPart, argPart = trimmed:match("^(.-)%s+(%S+)$")
+                if cmdPart and argPart then
+                    local lowArg = string.lower(argPart)
+                    local num = tonumber(argPart)
+                    if num ~= nil or lowArg == "true" or lowArg == "false" or lowArg == "on" or lowArg == "off" or lowArg == "1" or lowArg == "0" then
+                        return string.lower(cmdPart), argPart
+                    end
+                end
+                return string.lower(trimmed), nil
+            end
+
+            local function executeMeta(meta, argStr)
+                if not meta then return end
+                if meta.Kind == "Slider" and meta.Option then
+                    local num = tonumber(argStr)
+                    if num then
+                        meta.Option:Set(num)
+                        if Ryn.Notify then
+                            Ryn:Notify({ Title = "Command", Content = meta.Name .. " = " .. tostring(meta.Option.Value), Type = "Success", Duration = 1.5 })
+                        end
+                        return true
+                    end
+                    return false
+                elseif meta.Kind == "Toggle" and meta.Option then
+                    if argStr then
+                        local low = string.lower(argStr)
+                        local val = (low == "true" or low == "on" or low == "1")
+                        meta.Option:Set(val)
+                    else
+                        meta.Option:Set(not meta.Option.Value)
+                    end
+                    if Ryn.Notify then
+                        Ryn:Notify({ Title = "Command", Content = meta.Name .. " = " .. tostring(meta.Option.Value), Type = "Success", Duration = 1.5 })
+                    end
+                    return true
+                elseif meta.Kind == "Dropdown" and meta.Option and argStr then
+                    local lowArg = string.lower(argStr)
+                    for _, opt in ipairs(meta.Option.Values or {}) do
+                        if string.lower(tostring(opt)) == lowArg then
+                            meta.Option:Set(opt)
+                            return true
+                        end
+                    end
+                    return false
+                elseif meta.Invoke then
+                    meta.Invoke()
+                    return true
+                end
+                return false
+            end
+
+            local function rebuild(rawQuery)
                 for _, r in ipairs(rowItems) do
                     if r and r.Parent then r:Destroy() end
                 end
                 table.clear(rowItems)
                 topMeta = nil
 
-                local q = string.lower((query or ""):match("^%s*(.-)%s*$") or "")
+                local q, arg = parseQuery(rawQuery)
+                parsedArg = arg
+
                 local matches = {}
                 for _, meta in pairs(Ryn._ControlMeta or {}) do
-                    if meta.Invoke and (q == "" or string.find(string.lower(meta.Name), q, 1, true)) then
+                    if q == "" or string.find(string.lower(meta.Name), q, 1, true) or string.find(string.lower(meta.Key), q, 1, true) then
                         table.insert(matches, meta)
                     end
                 end
                 table.sort(matches, function(a, b) return a.Name < b.Name end)
 
-                for i = 1, math.min(#matches, 25) do
+                for i = 1, math.min(#matches, 30) do
                     local meta = matches[i]
                     if i == 1 then topMeta = meta end
-                    local rOuter, rBody = createPixelBox(listScroll, {
+                    local rBtn = create("TextButton", {
                         Name = "CmdRow_" .. i,
                         LayoutOrder = i,
-                        Size = UDim2.new(1, 0, 0, 22),
-                        ZIndex = 132,
-                    }, "OuterBorder", "InnerBorder", "ControlBg")
-
-                    local rBtn = create("TextButton", {
                         BackgroundTransparency = 1,
-                        Size = UDim2.fromScale(1, 1),
+                        BorderSizePixel = 0,
+                        Size = UDim2.new(1, 0, 0, 22),
                         Font = MONO_FONT,
-                        Text = " [" .. meta.Kind .. "] " .. meta.Name,
+                        Text = formatCmdSignature(meta),
+                        TextColor3 = i == 1 and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(175, 182, 198),
                         TextSize = 11,
-                        TextXAlignment = Enum.TextXAlignment.Left,
-                        ZIndex = 133,
-                    }, rBody)
-                    bindTheme(rBtn, { TextColor3 = i == 1 and "Accent" or "Text" })
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        TextXAlignment = Enum.TextXAlignment.Center,
+                        AutoButtonColor = false,
+                        ZIndex = 132,
+                    }, listScroll)
 
-                    rBtn.MouseButton1Click:Connect(function()
-                        closeActivePopup()
-                        meta.Invoke()
+                    rBtn.MouseEnter:Connect(function()
+                        rBtn.TextColor3 = Color3.fromRGB(130, 190, 255)
                     end)
-                    table.insert(rowItems, rOuter)
+                    rBtn.MouseLeave:Connect(function()
+                        rBtn.TextColor3 = i == 1 and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(175, 182, 198)
+                    end)
+                    rBtn.MouseButton1Click:Connect(function()
+                        if meta.Kind == "Slider" or meta.Kind == "Dropdown" then
+                            searchBox.Text = meta.Name .. " "
+                            searchBox:CaptureFocus()
+                        else
+                            closeActivePopup()
+                            executeMeta(meta, parsedArg)
+                        end
+                    end)
+                    table.insert(rowItems, rBtn)
                 end
             end
 
@@ -3363,23 +3534,51 @@ return function(Ryn)
                 rebuild(searchBox.Text)
             end)
             searchBox.FocusLost:Connect(function(enterPressed)
-                if enterPressed and topMeta and topMeta.Invoke then
-                    local fn = topMeta.Invoke
+                if enterPressed and topMeta then
+                    local targetMeta = topMeta
+                    local argVal = parsedArg
+                    if (targetMeta.Kind == "Slider" or targetMeta.Kind == "Dropdown") and not argVal then
+                        searchBox.Text = targetMeta.Name .. " "
+                        task.defer(function()
+                            if searchBox and searchBox.Parent then
+                                searchBox:CaptureFocus()
+                            end
+                        end)
+                        return
+                    end
                     closeActivePopup()
-                    fn()
+                    executeMeta(targetMeta, argVal)
                 end
             end)
 
             setActivePopup({
-                Frame = popOuter,
-                Trigger = popOuter,
+                Frame = oledBox,
+                Trigger = oledBox,
                 Close = function()
-                    if popOuter and popOuter.Parent then
-                        popOuter:Destroy()
+                    cmdPaletteOpen = false
+                    if gradConn then
+                        pcall(function() gradConn:Disconnect() end)
+                        gradConn = nil
+                    end
+                    if oledBox and oledBox.Parent then
+                        local tw = TweenService:Create(oledBox, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                            Size = UDim2.fromOffset(0, 0),
+                        })
+                        tw:Play()
+                        task.delay(0.13, function()
+                            if oledBox and oledBox.Parent then
+                                oledBox:Destroy()
+                            end
+                        end)
                     end
                 end,
             })
-            rebuild("")
+
+            rebuild(searchBox.Text)
+            TweenService:Create(oledBox, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                Size = UDim2.fromOffset(targetW, targetH),
+            }):Play()
+
             task.defer(function()
                 if searchBox and searchBox.Parent then
                     searchBox:CaptureFocus()
@@ -3388,9 +3587,13 @@ return function(Ryn)
         end
 
         track(UserInputService.InputBegan:Connect(function(input, gameProcessed)
-            if Ryn._Unloaded or gameProcessed then return end
-            if UserInputService:GetFocusedTextBox() then return end
-            if input.KeyCode == Enum.KeyCode.Semicolon then
+            if Ryn._Unloaded then return end
+            if input.KeyCode == Enum.KeyCode.Escape and cmdPaletteOpen then
+                closeActivePopup()
+                return
+            end
+            if gameProcessed or UserInputService:GetFocusedTextBox() then return end
+            if input.KeyCode == cmdKey then
                 Window:OpenCommandBar()
             end
         end))

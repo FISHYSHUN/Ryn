@@ -1603,6 +1603,14 @@ LayoutSec:AddKeybind({
         Window:SetToggleKey(keyCode)
     end,
 })
+LayoutSec:AddKeybind({
+    Name = "Command Palette Key",
+    Flag = "CommandPaletteKey",
+    Default = Enum.KeyCode.Semicolon,
+    Callback = function(keyCode)
+        Window:SetCommandKey(keyCode)
+    end,
+})
 LayoutSec:AddButton({
     Name = "Reset Window Layout",
     Callback = function()
