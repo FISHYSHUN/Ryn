@@ -44,7 +44,12 @@ local Config = {
     PreferLocal = false, -- Set true to check local workspace via isfile/readfile before GitHub
     UseCache = true,     -- Caches compiled module factories in memory
     Demo = false,        -- Set true to automatically fetch and run examples/Example.lua
+    QueueOnTeleport = true, -- Automatically re-run Ryn when teleported (matchmaking, server hop, etc.)
 }
+
+if game and not game:IsLoaded() then
+    pcall(function() game.Loaded:Wait() end)
+end
 
 if type(Overrides) == "table" then
     for key, value in pairs(Overrides) do
@@ -199,6 +204,8 @@ local function tryHttpGet(path)
     return tryHttpGetUrl(buildRawUrl(path))
 end
 
+local RequestedBranch = Config.Branch
+
 if string.lower(tostring(Config.Branch or "")) == "latest" then
     Config.UseCache = false
     local apiUrl = string.format(
@@ -323,6 +330,52 @@ if Config.Demo then
     local okDemo, demoRunErr = pcall(demoChunk, Ryn)
     if not okDemo then
         failWithWarn("Runtime error in 'examples/Example.lua': " .. tostring(demoRunErr))
+    end
+end
+
+if Config.QueueOnTeleport then
+    local queueFn = (typeof(queue_on_teleport) == "function" and queue_on_teleport)
+        or (typeof(queueonteleport) == "function" and queueonteleport)
+        or (type(syn) == "table" and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
+        or (type(fluxus) == "table" and typeof(fluxus.queue_on_teleport) == "function" and fluxus.queue_on_teleport)
+
+    if queueFn and game then
+        local okPlr, Players = pcall(function() return game:GetService("Players") end)
+        local lp = okPlr and Players and Players.LocalPlayer
+        if lp then
+            if typeof(getgenv) == "function" then
+                local g = getgenv()
+                if g and g.__RYN_TELEPORT_CONN then
+                    pcall(function() g.__RYN_TELEPORT_CONN:Disconnect() end)
+                end
+            end
+            local queued = false
+            local tpConn = lp.OnTeleport:Connect(function(state)
+                if queued or state ~= Enum.TeleportState.Started then return end
+                queued = true
+                local branchArg = tostring(RequestedBranch or Config.Branch or "main")
+                local loaderUrl = string.format(
+                    "https://raw.githubusercontent.com/%s/%s/%s/Loader.lua",
+                    Config.RepoOwner,
+                    Config.RepoName,
+                    (string.lower(branchArg) == "latest") and "main" or branchArg
+                )
+                local payload = string.format(
+                    'loadstring(game:HttpGet(%q))({ RepoOwner = %q, RepoName = %q, Branch = %q, PreferLocal = %s, Demo = %s, QueueOnTeleport = true })',
+                    loaderUrl,
+                    Config.RepoOwner,
+                    Config.RepoName,
+                    branchArg,
+                    tostring(Config.PreferLocal),
+                    tostring(Config.Demo)
+                )
+                pcall(queueFn, payload)
+            end)
+            if typeof(getgenv) == "function" then
+                local g = getgenv()
+                if g then g.__RYN_TELEPORT_CONN = tpConn end
+            end
+        end
     end
 end
 

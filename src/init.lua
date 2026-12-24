@@ -99,6 +99,10 @@ for _, modulePath in ipairs(MODULE_ORDER) do
     factory(Ryn)
 end
 
+if game and not game:IsLoaded() then
+    pcall(function() game.Loaded:Wait() end)
+end
+
 local currentGameId = game and game.GameId or 0
 local currentPlaceId = game and game.PlaceId or 0
 for _, mod in ipairs(GAME_MODULES) do
