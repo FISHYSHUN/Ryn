@@ -566,7 +566,7 @@ return function(Ryn)
             Size = UDim2.new(1, -42, 1, 0),
             Font = PIXEL_FONT,
             Text = secName,
-            TextSize = 11,
+            TextSize = 13,
             TextTruncate = Enum.TextTruncate.AtEnd,
             TextXAlignment = Enum.TextXAlignment.Left,
             ZIndex = 14,
@@ -633,10 +633,10 @@ return function(Ryn)
         function Section:AddLabel(text)
             local lbl = create("TextLabel", {
                 BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 15),
+                Size = UDim2.new(1, 0, 0, 17),
                 Font = MONO_FONT,
                 Text = tostring(text or ""),
-                TextSize = 11,
+                TextSize = 13,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 TextWrapped = true,
                 AutomaticSize = Enum.AutomaticSize.Y,
@@ -671,7 +671,7 @@ return function(Ryn)
 
             local outer, body = createPixelBox(itemsHolder, {
                 Name = "Button_" .. bName,
-                Size = UDim2.new(1, 0, 0, 22),
+                Size = UDim2.new(1, 0, 0, 25),
                 ZIndex = 14,
             }, "OuterBorder", "InnerBorder", "ControlBg")
 
@@ -680,7 +680,7 @@ return function(Ryn)
                 Size = UDim2.fromScale(1, 1),
                 Font = PIXEL_FONT,
                 Text = bName,
-                TextSize = 11,
+                TextSize = 13,
                 ZIndex = 15,
             }, body)
             bindTheme(btn, { TextColor3 = "Text" })
@@ -735,7 +735,7 @@ return function(Ryn)
                 Name = "Toggle_" .. tName,
                 BackgroundTransparency = 1,
                 AutoButtonColor = false,
-                Size = UDim2.new(1, 0, 0, 18),
+                Size = UDim2.new(1, 0, 0, 21),
                 Text = "",
                 ZIndex = 14,
             }, itemsHolder)
@@ -748,7 +748,7 @@ return function(Ryn)
                 Size = UDim2.new(1, -38, 1, 0),
                 Font = MONO_FONT,
                 Text = tName,
-                TextSize = 11,
+                TextSize = 13,
                 TextTruncate = Enum.TextTruncate.AtEnd,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 ZIndex = 15,
@@ -1041,10 +1041,10 @@ return function(Ryn)
 
             local lbl = create("TextLabel", {
                 BackgroundTransparency = 1,
-                Size = UDim2.new(0.6, 0, 0, 14),
+                Size = UDim2.new(0.6, 0, 0, 16),
                 Font = MONO_FONT,
                 Text = sName,
-                TextSize = 11,
+                TextSize = 13,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 ZIndex = 15,
             }, wrap)
@@ -1054,10 +1054,10 @@ return function(Ryn)
             local valBox = create("TextBox", {
                 BackgroundTransparency = 1,
                 Position = UDim2.new(0.6, 0, 0, 0),
-                Size = UDim2.new(0.4, 0, 0, 14),
+                Size = UDim2.new(0.4, 0, 0, 16),
                 Font = MONO_FONT,
                 Text = tostring(default) .. suffix,
-                TextSize = 11,
+                TextSize = 13,
                 ClearTextOnFocus = false,
                 TextXAlignment = Enum.TextXAlignment.Right,
                 ZIndex = 15,
@@ -1216,16 +1216,16 @@ return function(Ryn)
             local wrap = create("Frame", {
                 Name = "Dropdown_" .. dName,
                 BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 36),
+                Size = UDim2.new(1, 0, 0, 40),
                 ZIndex = 14,
             }, itemsHolder)
 
             local lbl = create("TextLabel", {
                 BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 14),
+                Size = UDim2.new(1, 0, 0, 16),
                 Font = MONO_FONT,
                 Text = dName,
-                TextSize = 11,
+                TextSize = 13,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 ZIndex = 15,
             }, wrap)
@@ -1233,8 +1233,8 @@ return function(Ryn)
 
             local boxOuter, boxBody = createPixelBox(wrap, {
                 Name = "Trigger",
-                Position = UDim2.fromOffset(0, 15),
-                Size = UDim2.new(1, 0, 0, 20),
+                Position = UDim2.fromOffset(0, 17),
+                Size = UDim2.new(1, 0, 0, 22),
                 ZIndex = 15,
             }, "OuterBorder", "InnerBorder", "ControlBg")
 
@@ -2534,7 +2534,7 @@ return function(Ryn)
     function Ryn:CreateWindow(cfg)
         cfg = cfg or {}
         local title = cfg.Title or "RYN"
-        local winSize = cfg.Size or UDim2.fromOffset(660, 460)
+        local winSize = cfg.Size or UDim2.fromOffset(840, 560)
         local toggleKey = cfg.ToggleKey or Enum.KeyCode.Delete
         local baseTrans = math.clamp(tonumber(cfg.Transparency) or 0.25, 0, 0.88)
 

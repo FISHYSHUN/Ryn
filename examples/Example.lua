@@ -53,7 +53,7 @@ local Window = Ryn:CreateWindow({
     Title = "RYN",
     Subtitle = "pixel-browser ui v" .. Ryn.Version,
     Icon = "Terminal",
-    Size = UDim2.fromOffset(700, 500),
+    Size = UDim2.fromOffset(860, 580),
     ToggleKey = Enum.KeyCode.Delete,
     UrlPrefix = "ryn://",
 })
