@@ -600,7 +600,6 @@ WorldRight:AddSlider({
 -- TAB 4: MOVEMENT
 -- ============================================================================
 local MovementTab = Window:AddTab({ Name = "Movement", Icon = "Player" })
-MovementTab:Close()
 
 local MoveLeft = MovementTab:AddSection({ Name = "Locomotion", Side = "Left" })
 MoveLeft:AddToggle({
@@ -813,7 +812,6 @@ MoveRight:AddToggle({
 -- TAB 5: UTILITY
 -- ============================================================================
 local UtilityTab = Window:AddTab({ Name = "Utility", Icon = "Bolt" })
-UtilityTab:Close()
 
 local UtilLeft = UtilityTab:AddSection({ Name = "Combat & Target Helpers", Side = "Left" })
 UtilLeft:AddToggle({
@@ -890,7 +888,7 @@ UtilLeft:AddButton({
     end,
 })
 
-local UtilRight = UtilityTab:AddSection({ Name = "Client & Server", Side = "Right" })
+local UtilRight = UtilityTab:AddSection({ Name = "Client & Performance", Side = "Right" })
 UtilRight:AddToggle({
     Name = "Anti-AFK",
     Flag = "UtilAntiAFK",
@@ -1574,117 +1572,9 @@ if Ryn.SpinAndHide then
 end
 
 -- ============================================================================
--- TAB 7: SETTINGS & CONFIGS
+-- TAB 6: SERVERS (Browser & Quick Join)
 -- ============================================================================
-local SettingsTab = Window:AddTab({ Name = "Settings", Icon = "Settings" })
-
-local LayoutSec = SettingsTab:AddSection({ Name = "UI Layout & Transparency", Side = "Left" })
-LayoutSec:AddButton({
-    Name = "Unload Ryn UI",
-    Callback = function()
-        Ryn:Dialog({
-            Title = "Unload Ryn?",
-            Icon = "Trash",
-            Content = "This will stop all active modules and destroy the Ryn interface.",
-            Buttons = {
-                {
-                    Text = "Unload",
-                    Style = "Danger",
-                    Callback = function()
-                        KeybindList:Destroy()
-                        Watermark:Destroy()
-                        Ryn:Unload()
-                    end,
-                },
-                { Text = "Cancel", Style = "Default" },
-            },
-        })
-    end,
-})
-LayoutSec:AddSlider({
-    Name = "Game Audio (Ignores VC)",
-    Flag = "GameVolume",
-    Min = 0,
-    Max = 100,
-    Increment = 5,
-    Suffix = "%",
-    Default = 0,
-    Tooltip = "Scales game Sound volume without muting Roblox Voice Chat.",
-    Callback = function(v)
-        Ryn.Utility:Set("GameVolume", v)
-    end,
-})
-LayoutSec:AddButton({
-    Name = "Unbind All Keybinds",
-    Callback = function()
-        Ryn:UnbindAll()
-        Ryn:Notify({ Title = "Keybinds", Content = "Cleared all feature keybinds.", Type = "Info", Duration = 2 })
-    end,
-})
-LayoutSec:AddSlider({
-    Name = "Window Transparency",
-    Flag = "WindowTransparency",
-    Min = 0,
-    Max = 0.8,
-    Increment = 0.05,
-    Default = 0.25,
-    Callback = function(v)
-        Window:SetTransparency(v)
-    end,
-})
-LayoutSec:AddKeybind({
-    Name = "Menu Toggle Key",
-    Flag = "MenuToggleKey",
-    Default = Enum.KeyCode.Delete,
-    Callback = function(keyCode)
-        Window:SetToggleKey(keyCode)
-    end,
-})
-LayoutSec:AddKeybind({
-    Name = "Command Palette Key",
-    Flag = "CommandPaletteKey",
-    Default = Enum.KeyCode.Semicolon,
-    Callback = function(keyCode)
-        Window:SetCommandKey(keyCode)
-    end,
-})
-LayoutSec:AddButton({
-    Name = "Reset Window Layout",
-    Callback = function()
-        Window:ResetLayout()
-        Ryn:Notify({ Title = "Layout", Content = "Window size and position reset.", Type = "Info", Duration = 2 })
-    end,
-})
-
-local NotificationsSec = SettingsTab:AddSection({ Name = "Notifications", Side = "Left" })
-NotificationsSec:AddToggle({
-    Name = "Enable Notifications",
-    Flag = "NotificationsEnabled",
-    Default = true,
-    Callback = function(v)
-        Ryn.NotificationsEnabled = v
-    end,
-})
-NotificationsSec:AddButton({
-    Name = "Test Notification",
-    Callback = function()
-        Ryn:Notify({
-            Title = "Test Toast",
-            Content = "Notifications are active.",
-            Type = "Success",
-            Duration = 3,
-        })
-    end,
-})
-NotificationsSec:AddButton({
-    Name = "Clear Notifications",
-    Callback = function()
-        Ryn:ClearNotifications()
-    end,
-})
-
 local ServersTab = Window:AddTab({ Name = "Servers", Icon = "Folder" })
-ServersTab:Close()
 local ServerQuick = ServersTab:AddSection({ Name = "Quick Actions", Side = "Left" })
 ServerQuick:AddButton({
     Name = "Rejoin Current Server",
@@ -1721,8 +1611,10 @@ ServerListSec:AddServerBrowser({
     PageSize = 8,
 })
 
+-- ============================================================================
+-- TAB 7: BUILDER (Minecraft-Style Freebuild & Mass Build)
+-- ============================================================================
 local BuilderTab = Window:AddTab({ Name = "Builder", Icon = "Folder" })
-BuilderTab:Close()
 local BuildLeft = BuilderTab:AddSection({ Name = "Freebuild & Mass Tools", Side = "Left" })
 BuildLeft:AddToggle({
     Name = "Enable Freebuild",
@@ -1836,6 +1728,116 @@ BuildRight:AddButton({
     Callback = function()
         Ryn.Builder:ClearAll()
         Ryn:Notify({ Title = "Builder", Content = "Cleared all placed blocks (Undo available).", Type = "Info", Duration = 2 })
+    end,
+})
+
+-- ============================================================================
+-- TAB 8: SETTINGS & CONFIGS
+-- ============================================================================
+local SettingsTab = Window:AddTab({ Name = "Settings", Icon = "Settings" })
+
+local LayoutSec = SettingsTab:AddSection({ Name = "UI Layout & Transparency", Side = "Left" })
+LayoutSec:AddButton({
+    Name = "Unload Ryn UI",
+    Callback = function()
+        Ryn:Dialog({
+            Title = "Unload Ryn?",
+            Icon = "Trash",
+            Content = "This will stop all active modules and destroy the Ryn interface.",
+            Buttons = {
+                {
+                    Text = "Unload",
+                    Style = "Danger",
+                    Callback = function()
+                        KeybindList:Destroy()
+                        Watermark:Destroy()
+                        Ryn:Unload()
+                    end,
+                },
+                { Text = "Cancel", Style = "Default" },
+            },
+        })
+    end,
+})
+LayoutSec:AddSlider({
+    Name = "Game Audio (Ignores VC)",
+    Flag = "GameVolume",
+    Min = 0,
+    Max = 100,
+    Increment = 5,
+    Suffix = "%",
+    Default = 0,
+    Tooltip = "Scales game Sound volume without muting Roblox Voice Chat.",
+    Callback = function(v)
+        Ryn.Utility:Set("GameVolume", v)
+    end,
+})
+LayoutSec:AddButton({
+    Name = "Unbind All Keybinds",
+    Callback = function()
+        Ryn:UnbindAll()
+        Ryn:Notify({ Title = "Keybinds", Content = "Cleared all feature keybinds.", Type = "Info", Duration = 2 })
+    end,
+})
+LayoutSec:AddSlider({
+    Name = "Window Transparency",
+    Flag = "WindowTransparency",
+    Min = 0,
+    Max = 0.8,
+    Increment = 0.05,
+    Default = 0.25,
+    Callback = function(v)
+        Window:SetTransparency(v)
+    end,
+})
+LayoutSec:AddKeybind({
+    Name = "Menu Toggle Key",
+    Flag = "MenuToggleKey",
+    Default = Enum.KeyCode.Delete,
+    Callback = function(keyCode)
+        Window:SetToggleKey(keyCode)
+    end,
+})
+LayoutSec:AddKeybind({
+    Name = "Command Palette Key",
+    Flag = "CommandPaletteKey",
+    Default = Enum.KeyCode.Semicolon,
+    Callback = function(keyCode)
+        Window:SetCommandKey(keyCode)
+    end,
+})
+LayoutSec:AddButton({
+    Name = "Reset Window Layout",
+    Callback = function()
+        Window:ResetLayout()
+        Ryn:Notify({ Title = "Layout", Content = "Window size and position reset.", Type = "Info", Duration = 2 })
+    end,
+})
+
+local NotificationsSec = SettingsTab:AddSection({ Name = "Notifications", Side = "Left" })
+NotificationsSec:AddToggle({
+    Name = "Enable Notifications",
+    Flag = "NotificationsEnabled",
+    Default = true,
+    Callback = function(v)
+        Ryn.NotificationsEnabled = v
+    end,
+})
+NotificationsSec:AddButton({
+    Name = "Test Notification",
+    Callback = function()
+        Ryn:Notify({
+            Title = "Test Toast",
+            Content = "Notifications are active.",
+            Type = "Success",
+            Duration = 3,
+        })
+    end,
+})
+NotificationsSec:AddButton({
+    Name = "Clear Notifications",
+    Callback = function()
+        Ryn:ClearNotifications()
     end,
 })
 
