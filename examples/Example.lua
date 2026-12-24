@@ -1941,6 +1941,18 @@ BuildLeft:AddSlider({
         Ryn.Builder:Set("StackCount", v)
     end,
 })
+BuildLeft:AddSlider({
+    Name = "Block Timer (0 = Inf)",
+    Flag = "BuilderBlockLifetime",
+    Min = 0,
+    Max = 300,
+    Increment = 1,
+    Suffix = "s",
+    Default = 0,
+    Callback = function(v)
+        Ryn.Builder:Set("BlockLifetime", v)
+    end,
+})
 BuildLeft:AddToggle({
     Name = "Block Collision",
     Flag = "BuilderCollide",

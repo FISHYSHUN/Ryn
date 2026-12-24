@@ -46,6 +46,7 @@ return function(Ryn)
         StackCount = 5,
         CanCollide = true,
         MaxRange = 250,
+        BlockLifetime = 0, -- 0 = infinite, > 0 = seconds before auto-despawn
     }
 
     Builder.State = State
@@ -193,6 +194,14 @@ return function(Ryn)
         part:SetAttribute("RynGridKey", key)
         part.Parent = ensureFolder()
         blockMap[key] = part
+        local life = tonumber(State.BlockLifetime) or 0
+        if life > 0 then
+            task.delay(life, function()
+                if not Ryn._Unloaded and blockMap[key] == part then
+                    removeBlockAtKey(key)
+                end
+            end)
+        end
         return {
             key = key,
             cell = cell,
@@ -322,7 +331,7 @@ return function(Ryn)
                 table.insert(cells, cellA)
             else
                 local seen = {}
-                for i = 0, math.min(steps, 120) do
+                for i = 0, steps do
                     local t = i / steps
                     local c = Vector3.new(
                         math.floor(cellA.X + dx * t + 0.5),
@@ -363,10 +372,6 @@ return function(Ryn)
                     end
                     if include then
                         table.insert(cells, Vector3.new(x, y, z))
-                        count = count + 1
-                        if count >= 1500 then
-                            return cells
-                        end
                     end
                 end
             end
