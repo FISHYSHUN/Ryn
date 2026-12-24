@@ -429,6 +429,12 @@ EspLeft:AddToggle({
     Callback = function(v) Ryn.Visuals:Set("WeaponEnabled", v) end,
 })
 EspLeft:AddToggle({
+    Name = "Damage Indicator (MC)",
+    Flag = "EspDamageIndicator",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("DamageIndicatorEnabled", v) end,
+})
+EspLeft:AddToggle({
     Name = "Visible Check Tint",
     Flag = "EspVisibleCheck",
     Default = false,

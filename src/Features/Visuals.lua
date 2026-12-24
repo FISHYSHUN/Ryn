@@ -17,10 +17,12 @@ return function(Ryn)
     local Services = Ryn._Services
     local Players = Services.Players
     local RunService = Services.RunService
+    local TweenService = Services.TweenService
     local UserInputService = Services.UserInputService
     local LocalPlayer = Services.LocalPlayer
     local Lighting = Services.getService("Lighting")
     local track = Ryn._Internal.track
+    local PIXEL_FONT = Ryn._Internal.PIXEL_FONT
     local RootGui = Ryn._Internal.RootGui
 
     local HAS_DRAWING = typeof(Drawing) == "table" and typeof(Drawing.new) == "function"
@@ -135,6 +137,11 @@ return function(Ryn)
         HeadDotEnabled = false,
         HeadDotColor = Color3.fromRGB(255, 95, 115),
         HeadDotRadius = 3,
+
+        -- 15. Minecraft-Style Damage Indicator
+        DamageIndicatorEnabled = false,
+        DamageIndicatorSelf = true,
+        DamageIndicatorOthers = true,
     }
 
     Visuals.State = State
@@ -142,6 +149,161 @@ return function(Ryn)
     -- Fallback ScreenGui container inside RootGui
     local EspFolder = Instance.new("Folder")
     EspFolder.Name = "RynVisualsESP"
+    -- 15. Minecraft-Style Damage Indicator (White-to-Red Blink + Bounce-Out Rotate + Fade)
+    local dmgTrackers = {} -- [Player] = { conns = {}, lastHealth = number }
+    local activeDmgGuis = {} -- [Instance] = true
+
+    local function spawnDamagePopup(char, dmgAmount)
+        if Ryn._Unloaded or not char or not char.Parent then return end
+        local anchorPart = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart
+        if not anchorPart then return end
+
+        -- White blink -> Red highlight on damaged character
+        local hl = Instance.new("Highlight")
+        hl.Name = "RynDamageFlash"
+        hl.Adornee = char
+        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        hl.FillColor = Color3.fromRGB(255, 255, 255)
+        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+        hl.FillTransparency = 0.2
+        hl.OutlineTransparency = 0
+        hl.Parent = EspFolder
+        activeDmgGuis[hl] = true
+
+        task.delay(0.07, function()
+            if hl and hl.Parent then
+                TweenService:Create(hl, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    FillColor = Color3.fromRGB(255, 45, 55),
+                    OutlineColor = Color3.fromRGB(255, 45, 55),
+                    FillTransparency = 1,
+                    OutlineTransparency = 1,
+                }):Play()
+            end
+        end)
+        task.delay(0.34, function()
+            activeDmgGuis[hl] = nil
+            if hl and hl.Parent then
+                pcall(function() hl:Destroy() end)
+            end
+        end)
+
+        -- Floating Minecraft-styled damage text (white outline + red text, white blink -> red, bounce + rotate L/R + fade)
+        local bb = Instance.new("BillboardGui")
+        bb.Name = "RynDamageText"
+        bb.Adornee = anchorPart
+        bb.AlwaysOnTop = true
+        bb.Size = UDim2.fromOffset(100, 42)
+        bb.StudsOffset = Vector3.new(0, 1.4, 0)
+        bb.Parent = EspFolder
+        activeDmgGuis[bb] = true
+
+        local dir = (math.random() < 0.5) and -1 or 1
+        local rotAngle = dir * math.random(12, 24)
+        local formatted = (dmgAmount >= 1) and string.format("-%d", math.floor(dmgAmount + 0.5)) or string.format("-%.1f", dmgAmount)
+
+        local lbl = Instance.new("TextLabel")
+        lbl.BackgroundTransparency = 1
+        lbl.Size = UDim2.fromScale(1, 1)
+        lbl.Font = PIXEL_FONT or Enum.Font.Arcade
+        lbl.Text = formatted
+        lbl.TextSize = 10
+        lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+        lbl.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
+        lbl.TextStrokeTransparency = 0
+        lbl.Rotation = 0
+        lbl.Parent = bb
+
+        -- Bounce out + rotate left/right
+        TweenService:Create(bb, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            StudsOffset = Vector3.new(dir * 1.45, 3.6, 0),
+        }):Play()
+        TweenService:Create(lbl, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            TextSize = 22,
+            Rotation = rotAngle,
+        }):Play()
+
+        -- White blink -> Red text
+        task.delay(0.07, function()
+            if lbl and lbl.Parent then
+                TweenService:Create(lbl, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    TextColor3 = Color3.fromRGB(255, 48, 58),
+                }):Play()
+            end
+        end)
+
+        -- Drop slightly & fade out with transparency
+        task.delay(0.38, function()
+            if bb and bb.Parent and lbl and lbl.Parent then
+                TweenService:Create(bb, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                    StudsOffset = Vector3.new(dir * 1.75, 2.5, 0),
+                }):Play()
+                TweenService:Create(lbl, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                    TextTransparency = 1,
+                    TextStrokeTransparency = 1,
+                }):Play()
+            end
+        end)
+
+        task.delay(0.75, function()
+            activeDmgGuis[bb] = nil
+            if bb and bb.Parent then
+                pcall(function() bb:Destroy() end)
+            end
+        end)
+    end
+
+    local function cleanupDamageTracker(plr)
+        local t = dmgTrackers[plr]
+        if not t then return end
+        for _, c in ipairs(t.conns) do
+            pcall(function() c:Disconnect() end)
+        end
+        dmgTrackers[plr] = nil
+    end
+
+    local function hookDamageTracker(plr)
+        cleanupDamageTracker(plr)
+        local t = { conns = {}, lastHealth = nil }
+        dmgTrackers[plr] = t
+
+        local function bindChar(char)
+            if not char then return end
+            local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+            if not hum or not dmgTrackers[plr] then return end
+            t.lastHealth = hum.Health
+            table.insert(t.conns, trackLocal(hum.HealthChanged:Connect(function(newHp)
+                if Ryn._Unloaded or not State.DamageIndicatorEnabled then
+                    t.lastHealth = newHp
+                    return
+                end
+                local isSelf = (plr == LocalPlayer)
+                if (isSelf and not State.DamageIndicatorSelf) or (not isSelf and not State.DamageIndicatorOthers) then
+                    t.lastHealth = newHp
+                    return
+                end
+                local prev = t.lastHealth or newHp
+                t.lastHealth = newHp
+                local delta = prev - newHp
+                if delta > 0.1 then
+                    spawnDamagePopup(char, delta)
+                end
+            end)))
+        end
+
+        if plr.Character then
+            task.spawn(bindChar, plr.Character)
+        end
+        table.insert(t.conns, trackLocal(plr.CharacterAdded:Connect(function(c)
+            bindChar(c)
+        end)))
+    end
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        hookDamageTracker(p)
+    end
+    trackLocal(Players.PlayerAdded:Connect(hookDamageTracker))
+    trackLocal(Players.PlayerRemoving:Connect(cleanupDamageTracker))
+
     if RootGui then
         EspFolder.Parent = RootGui
     end
@@ -1099,6 +1261,161 @@ return function(Ryn)
         end
     end))
 
+    -- 15. Minecraft-Style Damage Indicator (White-to-Red Blink + Bounce-Out Rotate + Fade)
+    local dmgTrackers = {} -- [Player] = { conns = {}, lastHealth = number }
+    local activeDmgGuis = {} -- [Instance] = true
+
+    local function spawnDamagePopup(char, dmgAmount)
+        if Ryn._Unloaded or not char or not char.Parent then return end
+        local anchorPart = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart
+        if not anchorPart then return end
+
+        -- White blink -> Red highlight on damaged character
+        local hl = Instance.new("Highlight")
+        hl.Name = "RynDamageFlash"
+        hl.Adornee = char
+        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        hl.FillColor = Color3.fromRGB(255, 255, 255)
+        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+        hl.FillTransparency = 0.2
+        hl.OutlineTransparency = 0
+        hl.Parent = EspFolder
+        activeDmgGuis[hl] = true
+
+        task.delay(0.07, function()
+            if hl and hl.Parent then
+                TweenService:Create(hl, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    FillColor = Color3.fromRGB(255, 45, 55),
+                    OutlineColor = Color3.fromRGB(255, 45, 55),
+                    FillTransparency = 1,
+                    OutlineTransparency = 1,
+                }):Play()
+            end
+        end)
+        task.delay(0.34, function()
+            activeDmgGuis[hl] = nil
+            if hl and hl.Parent then
+                pcall(function() hl:Destroy() end)
+            end
+        end)
+
+        -- Floating Minecraft-styled damage text (white outline + red text, white blink -> red, bounce + rotate L/R + fade)
+        local bb = Instance.new("BillboardGui")
+        bb.Name = "RynDamageText"
+        bb.Adornee = anchorPart
+        bb.AlwaysOnTop = true
+        bb.Size = UDim2.fromOffset(100, 42)
+        bb.StudsOffset = Vector3.new(0, 1.4, 0)
+        bb.Parent = EspFolder
+        activeDmgGuis[bb] = true
+
+        local dir = (math.random() < 0.5) and -1 or 1
+        local rotAngle = dir * math.random(12, 24)
+        local formatted = (dmgAmount >= 1) and string.format("-%d", math.floor(dmgAmount + 0.5)) or string.format("-%.1f", dmgAmount)
+
+        local lbl = Instance.new("TextLabel")
+        lbl.BackgroundTransparency = 1
+        lbl.Size = UDim2.fromScale(1, 1)
+        lbl.Font = PIXEL_FONT or Enum.Font.Arcade
+        lbl.Text = formatted
+        lbl.TextSize = 10
+        lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+        lbl.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
+        lbl.TextStrokeTransparency = 0
+        lbl.Rotation = 0
+        lbl.Parent = bb
+
+        -- Bounce out + rotate left/right
+        TweenService:Create(bb, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            StudsOffset = Vector3.new(dir * 1.45, 3.6, 0),
+        }):Play()
+        TweenService:Create(lbl, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            TextSize = 22,
+            Rotation = rotAngle,
+        }):Play()
+
+        -- White blink -> Red text
+        task.delay(0.07, function()
+            if lbl and lbl.Parent then
+                TweenService:Create(lbl, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    TextColor3 = Color3.fromRGB(255, 48, 58),
+                }):Play()
+            end
+        end)
+
+        -- Drop slightly & fade out with transparency
+        task.delay(0.38, function()
+            if bb and bb.Parent and lbl and lbl.Parent then
+                TweenService:Create(bb, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                    StudsOffset = Vector3.new(dir * 1.75, 2.5, 0),
+                }):Play()
+                TweenService:Create(lbl, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                    TextTransparency = 1,
+                    TextStrokeTransparency = 1,
+                }):Play()
+            end
+        end)
+
+        task.delay(0.75, function()
+            activeDmgGuis[bb] = nil
+            if bb and bb.Parent then
+                pcall(function() bb:Destroy() end)
+            end
+        end)
+    end
+
+    local function cleanupDamageTracker(plr)
+        local t = dmgTrackers[plr]
+        if not t then return end
+        for _, c in ipairs(t.conns) do
+            pcall(function() c:Disconnect() end)
+        end
+        dmgTrackers[plr] = nil
+    end
+
+    local function hookDamageTracker(plr)
+        cleanupDamageTracker(plr)
+        local t = { conns = {}, lastHealth = nil }
+        dmgTrackers[plr] = t
+
+        local function bindChar(char)
+            if not char then return end
+            local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+            if not hum or not dmgTrackers[plr] then return end
+            t.lastHealth = hum.Health
+            table.insert(t.conns, trackLocal(hum.HealthChanged:Connect(function(newHp)
+                if Ryn._Unloaded or not State.DamageIndicatorEnabled then
+                    t.lastHealth = newHp
+                    return
+                end
+                local isSelf = (plr == LocalPlayer)
+                if (isSelf and not State.DamageIndicatorSelf) or (not isSelf and not State.DamageIndicatorOthers) then
+                    t.lastHealth = newHp
+                    return
+                end
+                local prev = t.lastHealth or newHp
+                t.lastHealth = newHp
+                local delta = prev - newHp
+                if delta > 0.1 then
+                    spawnDamagePopup(char, delta)
+                end
+            end)))
+        end
+
+        if plr.Character then
+            task.spawn(bindChar, plr.Character)
+        end
+        table.insert(t.conns, trackLocal(plr.CharacterAdded:Connect(function(c)
+            bindChar(c)
+        end)))
+    end
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        hookDamageTracker(p)
+    end
+    trackLocal(Players.PlayerAdded:Connect(hookDamageTracker))
+    trackLocal(Players.PlayerRemoving:Connect(cleanupDamageTracker))
+
     if RootGui then
         trackLocal(RootGui.Destroying:Connect(function()
             Visuals:Destroy()
@@ -1131,6 +1448,13 @@ return function(Ryn)
         for player in pairs(PlayerEntries) do
             destroyEntry(player)
         end
+        for plr in pairs(dmgTrackers) do
+            cleanupDamageTracker(plr)
+        end
+        for inst in pairs(activeDmgGuis) do
+            if inst and inst.Parent then pcall(function() inst:Destroy() end) end
+        end
+        table.clear(activeDmgGuis)
         restoreLighting()
         restoreFOV()
         if localPointLight and localPointLight.Parent then
