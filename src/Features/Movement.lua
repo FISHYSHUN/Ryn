@@ -116,6 +116,12 @@ return function(Ryn)
         -- 16. FreeCam
         FreeCamEnabled = false,
         FreeCamSpeed = 48,
+
+        -- 17. Vehicle Speed & Fly
+        VehicleSpeedEnabled = false,
+        VehicleSpeed = 80,
+        VehicleFlyEnabled = false,
+        VehicleFlySpeed = 70,
     }
 
     Movement.State = State
@@ -164,6 +170,20 @@ return function(Ryn)
     local origCameraSubject = nil
     local freeCamSavedAnchored = false
     local freeCamRotating = false
+
+    local wasVehicleFlying = false
+    local vehicleFlySeat = nil
+
+    local MACRO_HZ = 30
+    local MACRO_DT = 1 / MACRO_HZ
+    local MACRO_MAX_FRAMES = 18000
+    local macroFrames = {}
+    local macroRecording = false
+    local macroPlaying = false
+    local macroLoop = false
+    local macroRecordAccum = 0
+    local macroPlayTime = 0
+    local macroPrevJumpIdx = 0
 
     local function getCharParts()
         local char = LocalPlayer and LocalPlayer.Character
@@ -795,6 +815,157 @@ return function(Ryn)
         elseif wasBlinking then
             restoreBlink()
         end
+
+        -- 17. Vehicle Speed & Fly
+        local seat = hum.SeatPart
+        local seated = seat ~= nil and seat:IsA("BasePart")
+        if seated and State.VehicleFlyEnabled then
+            wasVehicleFlying = true
+            vehicleFlySeat = seat
+            local cam = workspace.CurrentCamera
+            local move = Vector3.zero
+            if cam then
+                local cf = cam.CFrame
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += cf.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= cf.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += cf.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= cf.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.yAxis end
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl) then
+                    move -= Vector3.yAxis
+                end
+            end
+            if move.Magnitude > 0 then
+                move = move.Unit * (State.VehicleFlySpeed or 70)
+            end
+            local gravComp = Vector3.new(0, (workspace.Gravity or 196.2) * dt, 0)
+            seat.AssemblyLinearVelocity = move + gravComp
+            seat.AssemblyAngularVelocity = Vector3.zero
+        else
+            if wasVehicleFlying then
+                wasVehicleFlying = false
+                if vehicleFlySeat and vehicleFlySeat.Parent then
+                    pcall(function()
+                        vehicleFlySeat.AssemblyLinearVelocity = Vector3.zero
+                        vehicleFlySeat.AssemblyAngularVelocity = Vector3.zero
+                    end)
+                end
+                vehicleFlySeat = nil
+            end
+
+            if seated and State.VehicleSpeedEnabled then
+                local cam = workspace.CurrentCamera
+                local curVel = seat.AssemblyLinearVelocity
+                local horizDir = Vector3.zero
+                local seatLook = Vector3.new(seat.CFrame.LookVector.X, 0, seat.CFrame.LookVector.Z)
+                if seatLook.Magnitude > 0.001 then
+                    seatLook = seatLook.Unit
+                elseif cam then
+                    local camLook = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
+                    seatLook = camLook.Magnitude > 0.001 and camLook.Unit or Vector3.new(0, 0, -1)
+                else
+                    seatLook = Vector3.new(0, 0, -1)
+                end
+
+                if seat:IsA("VehicleSeat") then
+                    local throttle = seat.ThrottleFloat
+                    if math.abs(throttle) > 0.05 then
+                        horizDir += seatLook * throttle
+                    end
+                    local steer = seat.SteerFloat
+                    if math.abs(steer) > 0.05 then
+                        local seatRight = Vector3.new(seat.CFrame.RightVector.X, 0, seat.CFrame.RightVector.Z)
+                        if seatRight.Magnitude > 0.001 then
+                            horizDir += seatRight.Unit * (steer * 0.35)
+                        end
+                    end
+                end
+
+                if horizDir.Magnitude < 0.05 and cam then
+                    local camLook = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
+                    local camRight = Vector3.new(cam.CFrame.RightVector.X, 0, cam.CFrame.RightVector.Z)
+                    if camLook.Magnitude > 0.001 then camLook = camLook.Unit end
+                    if camRight.Magnitude > 0.001 then camRight = camRight.Unit end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.W) then horizDir += camLook end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.S) then horizDir -= camLook end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.D) then horizDir += camRight end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.A) then horizDir -= camRight end
+                end
+
+                if horizDir.Magnitude > 0.05 then
+                    local targetHoriz = horizDir.Unit * (State.VehicleSpeed or 80)
+                    seat.AssemblyLinearVelocity = Vector3.new(targetHoriz.X, curVel.Y, targetHoriz.Z)
+                end
+            end
+        end
+
+        -- 18. Movement Macro Recorder & Player
+        if macroRecording then
+            macroRecordAccum += dt
+            if macroRecordAccum >= MACRO_DT then
+                macroRecordAccum %= MACRO_DT
+                if #macroFrames < MACRO_MAX_FRAMES then
+                    local st = hum:GetState()
+                    local isJumping = (st == Enum.HumanoidStateType.Jumping) or UserInputService:IsKeyDown(Enum.KeyCode.Space)
+                    table.insert(macroFrames, {
+                        cf = root.CFrame,
+                        vel = root.AssemblyLinearVelocity,
+                        jump = isJumping,
+                    })
+                else
+                    macroRecording = false
+                end
+            end
+        elseif macroPlaying then
+            local count = #macroFrames
+            if count == 0 then
+                Movement:StopMacro()
+            elseif count == 1 then
+                local f = macroFrames[1]
+                root.CFrame = f.cf
+                root.AssemblyLinearVelocity = f.vel
+                if f.jump and macroPrevJumpIdx < 1 then
+                    macroPrevJumpIdx = 1
+                    hum.Jump = true
+                end
+                if not macroLoop then
+                    Movement:StopMacro()
+                end
+            else
+                local totalDuration = (count - 1) * MACRO_DT
+                macroPlayTime += dt
+                if macroPlayTime >= totalDuration then
+                    if macroLoop then
+                        macroPlayTime %= totalDuration
+                        macroPrevJumpIdx = 0
+                    else
+                        local lastFrame = macroFrames[count]
+                        root.CFrame = lastFrame.cf
+                        root.AssemblyLinearVelocity = lastFrame.vel
+                        if lastFrame.jump and macroPrevJumpIdx < count then
+                            macroPrevJumpIdx = count
+                            hum.Jump = true
+                        end
+                        Movement:StopMacro()
+                    end
+                end
+
+                if macroPlaying then
+                    local fIdx = (macroPlayTime / MACRO_DT) + 1
+                    local idx0 = math.clamp(math.floor(fIdx), 1, count - 1)
+                    local idx1 = idx0 + 1
+                    local alpha = math.clamp(fIdx - idx0, 0, 1)
+                    local f0 = macroFrames[idx0]
+                    local f1 = macroFrames[idx1]
+                    root.CFrame = f0.cf:Lerp(f1.cf, alpha)
+                    root.AssemblyLinearVelocity = f0.vel:Lerp(f1.vel, alpha)
+                    if f0.jump and idx0 > macroPrevJumpIdx then
+                        macroPrevJumpIdx = idx0
+                        hum.Jump = true
+                    end
+                end
+            end
+        end
     end))
 
     local waypoints = {}
@@ -841,6 +1012,71 @@ return function(Ryn)
             skyPlatform:Destroy()
         end
         skyPlatform = nil
+    end
+
+    function Movement:StartMacroRecord()
+        Movement:StopMacro()
+        table.clear(macroFrames)
+        macroRecordAccum = MACRO_DT
+        macroRecording = true
+        return true
+    end
+
+    function Movement:StopMacroRecord()
+        macroRecording = false
+        macroRecordAccum = 0
+        return #macroFrames
+    end
+
+    function Movement:PlayMacro(loop)
+        if type(self) == "boolean" then
+            loop = self
+        end
+        if macroRecording then
+            Movement:StopMacroRecord()
+        end
+        if #macroFrames == 0 then
+            return false
+        end
+        macroLoop = (loop == true)
+        macroPlayTime = 0
+        macroPrevJumpIdx = 0
+        macroPlaying = true
+        return true
+    end
+
+    function Movement:StopMacro()
+        local wasPlaying = macroPlaying
+        macroPlaying = false
+        macroLoop = false
+        macroPlayTime = 0
+        macroPrevJumpIdx = 0
+        if wasPlaying then
+            local _, _, root = getCharParts()
+            if root then
+                pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+            end
+        end
+        return true
+    end
+
+    function Movement:ClearMacro()
+        Movement:StopMacroRecord()
+        Movement:StopMacro()
+        table.clear(macroFrames)
+        return true
+    end
+
+    function Movement:GetMacroCount()
+        return #macroFrames
+    end
+
+    function Movement:IsMacroRecording()
+        return macroRecording
+    end
+
+    function Movement:IsMacroPlaying()
+        return macroPlaying
     end
 
     if RootGui then
@@ -899,6 +1135,17 @@ return function(Ryn)
         destroyGhost()
         restoreBlink()
         restoreFreeCam()
+        if wasVehicleFlying and vehicleFlySeat and vehicleFlySeat.Parent then
+            pcall(function()
+                vehicleFlySeat.AssemblyLinearVelocity = Vector3.zero
+                vehicleFlySeat.AssemblyAngularVelocity = Vector3.zero
+            end)
+        end
+        wasVehicleFlying = false
+        vehicleFlySeat = nil
+        Movement:StopMacroRecord()
+        Movement:StopMacro()
+        table.clear(macroFrames)
         if origGravity ~= nil then
             pcall(function() workspace.Gravity = origGravity end)
             origGravity = nil

@@ -63,6 +63,7 @@ local MODULE_ORDER = {
     "src/UI/Notifications.lua",
     "src/UI/Watermark.lua",
     "src/UI/KeybindList.lua",
+    "src/UI/TargetCard.lua",
     "src/UI/Dialog.lua",
     "src/UI/Window.lua",
     "src/Features/Aiming.lua",

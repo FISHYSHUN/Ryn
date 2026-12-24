@@ -147,6 +147,22 @@ return function(Ryn)
         RadarEnabled = false,
         RadarSize = 140,
         RadarRange = 150,
+
+        -- 17. Footstep Tracker
+        FootstepEnabled = false,
+        FootstepEnemies = false,
+        FootstepColor = Color3.fromRGB(116, 179, 255),
+        FootstepLifetime = 2.0,
+
+        -- 18. Dropped Tool / Item ESP
+        ItemESPEnabled = false,
+        ItemESPRange = 300,
+        ItemESPColor = Color3.fromRGB(255, 215, 90),
+
+        -- 19. Backtrack Hitbox Ghost
+        BacktrackEnabled = false,
+        BacktrackMs = 250,
+        BacktrackColor = Color3.fromRGB(160, 120, 255),
     }
 
     Visuals.State = State
@@ -1433,6 +1449,316 @@ return function(Ryn)
         end
     end
 
+    -- 17. Footstep Tracker, 18. Dropped Tool / Item ESP, 19. Backtrack Hitbox Ghost
+    local FootstepFolder = Instance.new("Folder")
+    FootstepFolder.Name = "RynFootsteps"
+    FootstepFolder.Parent = workspace
+
+    local activeFootsteps = {} -- [BasePart] = true
+    local footstepLastPos = {} -- [Player] = Vector3
+    local footstepRayParams = RaycastParams.new()
+    footstepRayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+    local function clearFootsteps()
+        for part in pairs(activeFootsteps) do
+            if part and part.Parent then
+                pcall(function() part:Destroy() end)
+            end
+        end
+        table.clear(activeFootsteps)
+        table.clear(footstepLastPos)
+    end
+
+    local function spawnFootstepMarker(pos, color, lifetime)
+        if Ryn._Unloaded or not FootstepFolder or not FootstepFolder.Parent then return end
+        local marker = Instance.new("Part")
+        marker.Name = "RynFootstep"
+        marker.Anchored = true
+        marker.CanCollide = false
+        marker.CanQuery = false
+        marker.CanTouch = false
+        marker.CastShadow = false
+        marker.Material = Enum.Material.Neon
+        marker.Color = color
+        marker.Size = Vector3.new(0.45, 0.06, 0.45)
+        marker.Transparency = 0.15
+        marker.CFrame = CFrame.new(pos)
+        marker.Parent = FootstepFolder
+        activeFootsteps[marker] = true
+
+        local dur = math.max(0.1, lifetime or 2.0)
+        TweenService:Create(marker, TweenInfo.new(dur, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), {
+            Transparency = 1,
+        }):Play()
+
+        task.delay(dur + 0.05, function()
+            activeFootsteps[marker] = nil
+            if marker and marker.Parent then
+                pcall(function() marker:Destroy() end)
+            end
+        end)
+    end
+
+    local function updateFootsteps()
+        if not State.FootstepEnabled then
+            if next(activeFootsteps) ~= nil or next(footstepLastPos) ~= nil then
+                clearFootsteps()
+            end
+            return
+        end
+
+        local color = State.FootstepColor or Color3.fromRGB(116, 179, 255)
+        local lifetime = State.FootstepLifetime or 2.0
+
+        local function checkPlayerFootstep(plr)
+            local char = plr.Character
+            if not char then
+                footstepLastPos[plr] = nil
+                return
+            end
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            local root = char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart
+            if not hum or not root or hum.Health <= 0 then
+                footstepLastPos[plr] = nil
+                return
+            end
+            if hum.FloorMaterial == Enum.Material.Air then
+                return
+            end
+            local horizSpeed = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z).Magnitude
+            if hum.MoveDirection.Magnitude < 0.05 and horizSpeed < 1.5 then
+                return
+            end
+
+            local lastPos = footstepLastPos[plr]
+            if lastPos and (root.Position - lastPos).Magnitude < 2.6 then
+                return
+            end
+            footstepLastPos[plr] = root.Position
+
+            footstepRayParams.FilterDescendantsInstances = { char, FootstepFolder }
+            local ray = workspace:Raycast(root.Position, Vector3.new(0, -(hum.HipHeight + root.Size.Y + 2), 0), footstepRayParams)
+            local groundPos = ray and (ray.Position + Vector3.new(0, 0.04, 0))
+                or (root.Position - Vector3.new(0, hum.HipHeight + root.Size.Y * 0.5 - 0.04, 0))
+            spawnFootstepMarker(groundPos, color, lifetime)
+        end
+
+        if LocalPlayer then
+            checkPlayerFootstep(LocalPlayer)
+        end
+        if State.FootstepEnemies then
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= LocalPlayer and not isTeammate(plr) then
+                    checkPlayerFootstep(plr)
+                end
+            end
+        end
+    end
+
+    -- 18. Dropped Tool / Item ESP
+    local trackedTools = {} -- [Tool] = { bb = BillboardGui, lbl = TextLabel, adornee = BasePart }
+    local lastItemCheck = 0
+
+    local function isPlayerCharacter(inst)
+        if not inst or not inst:IsA("Model") then return false end
+        return Players:GetPlayerFromCharacter(inst) ~= nil
+    end
+
+    local function untrackTool(tool)
+        local entry = trackedTools[tool]
+        if not entry then return end
+        if entry.bb and entry.bb.Parent then
+            pcall(function() entry.bb:Destroy() end)
+        end
+        trackedTools[tool] = nil
+    end
+
+    local function trackTool(tool)
+        if trackedTools[tool] or not tool or not tool:IsA("Tool") then return end
+        if not tool.Parent or isPlayerCharacter(tool.Parent) then return end
+        local adornee = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart")
+        if not adornee then return end
+
+        local bb = Instance.new("BillboardGui")
+        bb.Name = "RynItemESP"
+        bb.Adornee = adornee
+        bb.AlwaysOnTop = true
+        bb.Size = UDim2.fromOffset(140, 26)
+        bb.StudsOffset = Vector3.new(0, 1.5, 0)
+        bb.Enabled = false
+        bb.Parent = EspFolder
+
+        local lbl = Instance.new("TextLabel")
+        lbl.BackgroundTransparency = 1
+        lbl.Size = UDim2.fromScale(1, 1)
+        lbl.Font = PIXEL_FONT or Enum.Font.Arcade
+        lbl.TextSize = 13
+        lbl.TextColor3 = State.ItemESPColor or Color3.fromRGB(255, 215, 90)
+        lbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+        lbl.TextStrokeTransparency = 0.25
+        lbl.Text = tool.Name
+        lbl.Parent = bb
+
+        trackedTools[tool] = { bb = bb, lbl = lbl, adornee = adornee }
+    end
+
+    for _, child in ipairs(workspace:GetChildren()) do
+        if child:IsA("Tool") then
+            trackTool(child)
+        end
+    end
+    trackLocal(workspace.ChildAdded:Connect(function(child)
+        if child:IsA("Tool") then
+            trackTool(child)
+        end
+    end))
+    trackLocal(workspace.ChildRemoved:Connect(function(child)
+        if trackedTools[child] then
+            untrackTool(child)
+        end
+    end))
+
+    local function updateItemESP(cam)
+        if not State.ItemESPEnabled then
+            for _, entry in pairs(trackedTools) do
+                if entry.bb then
+                    entry.bb.Enabled = false
+                end
+            end
+            return
+        end
+
+        local now = os.clock()
+        if now - lastItemCheck >= 0.4 then
+            lastItemCheck = now
+            for tool in pairs(trackedTools) do
+                if not tool.Parent or tool.Parent ~= workspace or isPlayerCharacter(tool.Parent) then
+                    untrackTool(tool)
+                end
+            end
+            for _, child in ipairs(workspace:GetChildren()) do
+                if child:IsA("Tool") and not trackedTools[child] then
+                    trackTool(child)
+                end
+            end
+        end
+
+        local maxRange = State.ItemESPRange or 300
+        local itemColor = State.ItemESPColor or Color3.fromRGB(255, 215, 90)
+        local origin = cam.CFrame.Position
+
+        for tool, entry in pairs(trackedTools) do
+            local adornee = entry.adornee
+            if not tool.Parent or not adornee or not adornee.Parent or isPlayerCharacter(tool.Parent) then
+                untrackTool(tool)
+            else
+                local dist = (adornee.Position - origin).Magnitude
+                if dist <= maxRange then
+                    entry.bb.Enabled = true
+                    entry.lbl.TextColor3 = itemColor
+                    entry.lbl.Text = string.format("%s [%dm]", tool.Name, math.floor(dist + 0.5))
+                else
+                    entry.bb.Enabled = false
+                end
+            end
+        end
+    end
+
+    -- 19. Backtrack Hitbox Ghost
+    local BacktrackFolder = Instance.new("Folder")
+    BacktrackFolder.Name = "RynBacktrack"
+    BacktrackFolder.Parent = workspace
+
+    local backtrackData = {} -- [Player] = { snapshots = { { t, hrp, head, size } }, ghost = Part? }
+
+    local function clearBacktrackPlayer(plr)
+        local data = backtrackData[plr]
+        if not data then return end
+        if data.ghost and data.ghost.Parent then
+            pcall(function() data.ghost:Destroy() end)
+        end
+        backtrackData[plr] = nil
+    end
+
+    local function clearAllBacktrack()
+        for plr in pairs(backtrackData) do
+            clearBacktrackPlayer(plr)
+        end
+    end
+
+    trackLocal(Players.PlayerRemoving:Connect(function(plr)
+        footstepLastPos[plr] = nil
+        clearBacktrackPlayer(plr)
+    end))
+
+    local function updateBacktrack()
+        if not State.BacktrackEnabled then
+            if next(backtrackData) ~= nil then
+                clearAllBacktrack()
+            end
+            return
+        end
+
+        local now = os.clock()
+        local windowSec = math.max(0.02, (State.BacktrackMs or 250) / 1000)
+        local ghostColor = State.BacktrackColor or Color3.fromRGB(160, 120, 255)
+
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr == LocalPlayer or isTeammate(plr) then
+                clearBacktrackPlayer(plr)
+            else
+                local char = plr.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local hrp = char and (char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart)
+                local head = char and char:FindFirstChild("Head")
+                if not char or not hum or hum.Health <= 0 or (not hrp and not head) then
+                    clearBacktrackPlayer(plr)
+                else
+                    local data = backtrackData[plr]
+                    if not data then
+                        data = { snapshots = {}, ghost = nil }
+                        backtrackData[plr] = data
+                    end
+
+                    table.insert(data.snapshots, {
+                        t = now,
+                        hrp = hrp and hrp.CFrame or nil,
+                        head = head and head.CFrame or nil,
+                        size = hrp and hrp.Size or Vector3.new(2, 2, 1),
+                    })
+
+                    while #data.snapshots > 0 and (now - data.snapshots[1].t) > windowSec do
+                        table.remove(data.snapshots, 1)
+                    end
+
+                    local oldest = data.snapshots[1]
+                    local targetCF = oldest and (oldest.hrp or oldest.head)
+                    if targetCF then
+                        if not data.ghost or not data.ghost.Parent then
+                            local g = Instance.new("Part")
+                            g.Name = "RynBacktrackGhost"
+                            g.Anchored = true
+                            g.CanCollide = false
+                            g.CanQuery = false
+                            g.CanTouch = false
+                            g.CastShadow = false
+                            g.Material = Enum.Material.ForceField
+                            g.Transparency = 0.6
+                            g.Parent = BacktrackFolder
+                            data.ghost = g
+                        end
+                        data.ghost.Color = ghostColor
+                        data.ghost.Size = oldest.size
+                        data.ghost.CFrame = targetCF
+                    elseif data.ghost and data.ghost.Parent then
+                        data.ghost:Destroy()
+                        data.ghost = nil
+                    end
+                end
+            end
+        end
+    end
+
     local wasAnyEsp = false
     local wasAnyWorld = false
     trackLocal(RunService.RenderStepped:Connect(function()
@@ -1457,8 +1783,11 @@ return function(Ryn)
         if cam then
             updateCrosshair(cam.ViewportSize)
             updateRadar(cam)
+            updateItemESP(cam)
         end
         updateCameraAndLight()
+        updateFootsteps()
+        updateBacktrack()
 
         local anyEsp = State.BoxEnabled
             or State.NameEnabled
@@ -1687,6 +2016,17 @@ return function(Ryn)
         restoreLighting()
         restoreFOV()
         destroyRadar()
+        clearFootsteps()
+        if FootstepFolder and FootstepFolder.Parent then
+            pcall(function() FootstepFolder:Destroy() end)
+        end
+        for tool in pairs(trackedTools) do
+            untrackTool(tool)
+        end
+        clearAllBacktrack()
+        if BacktrackFolder and BacktrackFolder.Parent then
+            pcall(function() BacktrackFolder:Destroy() end)
+        end
         if localPointLight and localPointLight.Parent then
             pcall(function() localPointLight:Destroy() end)
             localPointLight = nil

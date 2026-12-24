@@ -45,6 +45,10 @@ local KeybindList = Ryn:CreateKeybindList({
     Visible = true,
 })
 
+local TargetCard = Ryn:CreateTargetCard({
+    Visible = false,
+})
+
 local Window = Ryn:CreateWindow({
     Title = "RYN",
     Subtitle = "pixel-browser ui v" .. Ryn.Version,
@@ -89,6 +93,14 @@ HomeLeft:AddToggle({
     Default = true,
     Callback = function(v)
         KeybindList:SetVisible(v)
+    end,
+})
+HomeLeft:AddToggle({
+    Name = "Aim Target Card",
+    Flag = "ShowTargetCard",
+    Default = false,
+    Callback = function(v)
+        TargetCard:SetVisible(v)
     end,
 })
 
@@ -568,6 +580,40 @@ EspRight:AddSlider({
     Default = 150,
     Callback = function(v) Ryn.Visuals:Set("RadarRange", v) end,
 })
+EspRight:AddToggle({
+    Name = "Footstep Tracker",
+    Flag = "EspFootstep",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("FootstepEnabled", v) end,
+})
+EspRight:AddToggle({
+    Name = "Footstep Enemies",
+    Flag = "EspFootstepEnemies",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("FootstepEnemies", v) end,
+})
+EspRight:AddToggle({
+    Name = "Dropped Item / Tool ESP",
+    Flag = "EspItemDrop",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("ItemESPEnabled", v) end,
+})
+EspRight:AddToggle({
+    Name = "Backtrack Ghost",
+    Flag = "EspBacktrack",
+    Default = false,
+    Callback = function(v) Ryn.Visuals:Set("BacktrackEnabled", v) end,
+})
+EspRight:AddSlider({
+    Name = "Backtrack Window",
+    Flag = "EspBacktrackMs",
+    Min = 50,
+    Max = 450,
+    Increment = 25,
+    Suffix = "ms",
+    Default = 250,
+    Callback = function(v) Ryn.Visuals:Set("BacktrackMs", v) end,
+})
 
 local WorldSub = VisualsTab:AddSubTab({ Name = "World", Icon = "Palette" })
 local WorldLeft = WorldSub:AddSection({ Name = "Lighting & Ambience", Side = "Left" })
@@ -893,6 +939,58 @@ MoveRight:AddSlider({
     Increment = 5,
     Default = 60,
     Callback = function(v) Ryn.Movement:Set("FreeCamSpeed", v) end,
+})
+MoveRight:AddDivider()
+MoveRight:AddToggle({
+    Name = "Vehicle Speed",
+    Flag = "MoveVehicleSpeed",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("VehicleSpeedEnabled", v) end,
+})
+MoveRight:AddSlider({
+    Name = "Vehicle Speed Value",
+    Flag = "MoveVehicleSpeedVal",
+    Min = 30,
+    Max = 250,
+    Increment = 5,
+    Default = 80,
+    Callback = function(v) Ryn.Movement:Set("VehicleSpeed", v) end,
+})
+MoveRight:AddToggle({
+    Name = "Vehicle Fly",
+    Flag = "MoveVehicleFly",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("VehicleFlyEnabled", v) end,
+})
+MoveRight:AddDivider()
+MoveRight:AddButton({
+    Name = "Record Macro",
+    Callback = function()
+        Ryn.Movement:StartMacroRecord()
+        Ryn:Notify({ Title = "Macro", Content = "Recording movement...", Type = "Info", Duration = 2 })
+    end,
+})
+MoveRight:AddButton({
+    Name = "Stop Recording",
+    Callback = function()
+        Ryn.Movement:StopMacroRecord()
+        Ryn:Notify({ Title = "Macro", Content = "Recorded " .. tostring(Ryn.Movement:GetMacroCount()) .. " frames.", Type = "Success", Duration = 2 })
+    end,
+})
+MoveRight:AddButton({
+    Name = "Play Macro (Loop)",
+    Callback = function()
+        if not Ryn.Movement:PlayMacro(true) then
+            Ryn:Notify({ Title = "Macro", Content = "Record a macro first.", Type = "Warning", Duration = 2 })
+        end
+    end,
+})
+MoveRight:AddButton({
+    Name = "Stop / Clear Macro",
+    Callback = function()
+        Ryn.Movement:StopMacro()
+        Ryn.Movement:ClearMacro()
+    end,
 })
 
 -- ============================================================================
