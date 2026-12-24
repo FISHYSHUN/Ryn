@@ -3368,10 +3368,10 @@ return function(Ryn)
 
             local strokeGrad = create("UIGradient", {
                 Color = ColorSequence.new({
-                    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-                    ColorSequenceKeypoint.new(0.35, Color3.fromRGB(115, 185, 245)),
-                    ColorSequenceKeypoint.new(0.65, Color3.fromRGB(255, 255, 255)),
-                    ColorSequenceKeypoint.new(1, Color3.fromRGB(95, 165, 225)),
+                    ColorSequenceKeypoint.new(0, Color3.fromRGB(180, 190, 205)),
+                    ColorSequenceKeypoint.new(0.35, Color3.fromRGB(26, 40, 62)),
+                    ColorSequenceKeypoint.new(0.65, Color3.fromRGB(170, 180, 195)),
+                    ColorSequenceKeypoint.new(1, Color3.fromRGB(18, 28, 44)),
                 }),
                 Rotation = 0,
             }, outline)
@@ -3415,21 +3415,21 @@ return function(Ryn)
                     for x = 1, cols do
                         local cell = pixelCells[y][x]
                         if y <= 2 then
-                            -- Dark cave ceiling with subtle stalactite silhouette
-                            local rock = ((x * 7 + y * 13) % 5 == 0) and 10 or 3
-                            local pulse = math.floor((math.sin(animT * 1.1 + x * 0.4) * 0.5 + 0.5) * 4)
+                            -- Deep dark cave ceiling silhouette
+                            local rock = ((x * 7 + y * 13) % 5 == 0) and 4 or 1
+                            local pulse = math.floor((math.sin(animT * 1.1 + x * 0.4) * 0.5 + 0.5) * 2)
                             cell.BackgroundColor3 = Color3.fromRGB(rock, rock + pulse, rock + pulse * 2)
-                            cell.BackgroundTransparency = 0.18
+                            cell.BackgroundTransparency = 0.25
                         else
-                            -- Flowing dark cave water waves
+                            -- Dark OLED flowing cave water waves
                             local wave = math.sin(x * 0.42 - animT * 2.6 + y * 0.85)
                                 + 0.55 * math.cos(x * 0.24 - animT * 1.4 - y * 0.6)
                             local norm = math.clamp((wave + 1.55) / 3.1, 0, 1)
-                            local r = math.floor(2 + norm * norm * 24)
-                            local g = math.floor(6 + norm * 48)
-                            local b = math.floor(12 + norm * 88)
+                            local r = math.floor(norm * norm * 6)
+                            local g = math.floor(2 + norm * 12)
+                            local b = math.floor(4 + norm * 24)
                             cell.BackgroundColor3 = Color3.fromRGB(r, g, b)
-                            cell.BackgroundTransparency = 0.22 + (1 - norm) * 0.3
+                            cell.BackgroundTransparency = 0.35 + (1 - norm) * 0.42
                         end
                     end
                 end
