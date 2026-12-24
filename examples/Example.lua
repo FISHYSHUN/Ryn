@@ -992,6 +992,61 @@ MoveRight:AddButton({
         Ryn.Movement:ClearMacro()
     end,
 })
+MoveRight:AddDivider()
+MoveRight:AddToggle({
+    Name = "Click-to-Walk (LMB)",
+    Flag = "MoveClickWalk",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("ClickWalkEnabled", v) end,
+})
+MoveRight:AddToggle({
+    Name = "Click-to-Add Waypoints",
+    Flag = "MovePathClickAdd",
+    Default = false,
+    Callback = function(v) Ryn.Movement:Set("PathClickAddEnabled", v) end,
+})
+MoveRight:AddDropdown({
+    Name = "Path Mode",
+    Flag = "MovePathMode",
+    Values = { "Walk", "Pathfind", "Glide" },
+    Default = "Walk",
+    Callback = function(v) Ryn.Movement:Set("PathMode", v) end,
+})
+MoveRight:AddDropdown({
+    Name = "Waypoint Action",
+    Flag = "MovePathAction",
+    Values = { "None", "Jump", "Wait 1s", "UseTool", "InteractPrompt" },
+    Default = "None",
+    Callback = function(v) Ryn.Movement:Set("PathPointAction", v) end,
+})
+MoveRight:AddDropdown({
+    Name = "Auto-Trigger When",
+    Flag = "MovePathTrigger",
+    Values = { "Manual", "OnRespawn", "OnHealthBelow", "OnInterval" },
+    Default = "Manual",
+    Callback = function(v) Ryn.Movement:Set("PathTriggerMode", v) end,
+})
+MoveRight:AddToggle({
+    Name = "Loop Waypoint Path",
+    Flag = "MovePathLoop",
+    Default = true,
+    Callback = function(v) Ryn.Movement:Set("PathLoop", v) end,
+})
+MoveRight:AddButton({
+    Name = "Play Waypoint Path",
+    Callback = function()
+        if not Ryn.Movement:PlayPath() then
+            Ryn:Notify({ Title = "Path Macro", Content = "Click-to-Add waypoints first.", Type = "Warning", Duration = 2 })
+        end
+    end,
+})
+MoveRight:AddButton({
+    Name = "Stop / Clear Path",
+    Callback = function()
+        Ryn.Movement:StopPath()
+        Ryn.Movement:ClearPath()
+    end,
+})
 
 -- ============================================================================
 -- TAB 5: UTILITY

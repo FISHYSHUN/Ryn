@@ -122,6 +122,16 @@ return function(Ryn)
         VehicleSpeed = 80,
         VehicleFlyEnabled = false,
         VehicleFlySpeed = 70,
+
+        -- 19. Click-to-Walk & Waypoint Path Macro
+        ClickWalkEnabled = false,
+        PathClickAddEnabled = false,
+        PathMode = "Walk", -- "Walk" | "Pathfind" | "Glide"
+        PathLoop = true,
+        PathPointAction = "None", -- "None" | "Jump" | "Wait 1s" | "UseTool" | "InteractPrompt"
+        PathTriggerMode = "Manual", -- "Manual" | "OnRespawn" | "OnHealthBelow" | "OnInterval"
+        PathTriggerHP = 40,
+        PathTriggerInterval = 15,
     }
 
     Movement.State = State
@@ -1064,6 +1074,7 @@ return function(Ryn)
         Movement:StopMacroRecord()
         Movement:StopMacro()
         table.clear(macroFrames)
+        Movement:ClearPath()
         return true
     end
 
@@ -1078,6 +1089,272 @@ return function(Ryn)
     function Movement:IsMacroPlaying()
         return macroPlaying
     end
+
+    -- 19. Click-to-Walk & Waypoint Path Macro (with Actions & Activation Triggers)
+    local PathfindingService = Services.getService("PathfindingService")
+    local pathPoints = {} -- { { pos = Vector3, action = string, marker = Part } }
+    local pathFolder = nil
+    local pathPlaying = false
+    local pathIndex = 1
+    local pathWaitUntil = 0
+    local pathStuckTimer = 0
+    local pathLastDist = math.huge
+    local pathLastInterval = 0
+    local clickWalkTarget = nil
+
+    local function ensurePathFolder()
+        if pathFolder and pathFolder.Parent then return pathFolder end
+        local f = Instance.new("Folder")
+        f.Name = "RynMacroPathFolder"
+        f.Parent = workspace.CurrentCamera or workspace
+        pathFolder = f
+        return f
+    end
+
+    local function createPathMarker(idx, pos, action)
+        local p = Instance.new("Part")
+        p.Name = "RynPathNode_" .. idx
+        p.Shape = Enum.PartType.Ball
+        p.Anchored = true
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.Material = Enum.Material.Neon
+        p.Color = Color3.fromRGB(116, 179, 255)
+        p.Size = Vector3.new(1.1, 1.1, 1.1)
+        p.Position = pos + Vector3.new(0, 0.8, 0)
+        p.Parent = ensurePathFolder()
+
+        local bb = Instance.new("BillboardGui")
+        bb.Size = UDim2.fromOffset(70, 22)
+        bb.StudsOffset = Vector3.new(0, 1.4, 0)
+        bb.AlwaysOnTop = true
+        bb.Parent = p
+        local lbl = Instance.new("TextLabel")
+        lbl.BackgroundTransparency = 1
+        lbl.Size = UDim2.fromScale(1, 1)
+        lbl.Font = Enum.Font.Code
+        lbl.TextSize = 11
+        lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+        lbl.TextStrokeTransparency = 0
+        lbl.Text = action ~= "None" and string.format("#%d [%s]", idx, action) or ("#" .. idx)
+        lbl.Parent = bb
+        return p
+    end
+
+    function Movement:AddPathPoint(pos, action)
+        local act = action or State.PathPointAction or "None"
+        local idx = #pathPoints + 1
+        local marker = createPathMarker(idx, pos, act)
+        table.insert(pathPoints, { pos = pos, action = act, marker = marker })
+        return idx
+    end
+
+    function Movement:RemoveLastPathPoint()
+        local last = table.remove(pathPoints)
+        if last and last.marker and last.marker.Parent then
+            pcall(function() last.marker:Destroy() end)
+        end
+    end
+
+    function Movement:ClearPath()
+        pathPlaying = false
+        pathIndex = 1
+        clickWalkTarget = nil
+        for _, wp in ipairs(pathPoints) do
+            if wp.marker and wp.marker.Parent then
+                pcall(function() wp.marker:Destroy() end)
+            end
+        end
+        table.clear(pathPoints)
+        if pathFolder and pathFolder.Parent then
+            pcall(function() pathFolder:Destroy() end)
+            pathFolder = nil
+        end
+    end
+
+    function Movement:GetPathCount()
+        return #pathPoints
+    end
+
+    function Movement:PlayPath()
+        if #pathPoints == 0 then return false end
+        pathIndex = 1
+        pathWaitUntil = 0
+        pathStuckTimer = 0
+        pathLastDist = math.huge
+        pathPlaying = true
+        return true
+    end
+
+    function Movement:StopPath()
+        pathPlaying = false
+        clickWalkTarget = nil
+    end
+
+    local function runWaypointAction(action, hum, root)
+        if action == "Jump" and hum then
+            hum.Jump = true
+        elseif action == "Wait 1s" then
+            pathWaitUntil = os.clock() + 1.0
+        elseif action == "UseTool" and LocalPlayer and LocalPlayer.Character then
+            local tool = LocalPlayer.Character:FindFirstChildOfClass("Tool")
+            if tool then pcall(function() tool:Activate() end) end
+        elseif action == "InteractPrompt" and root and typeof(fireproximityprompt) == "function" then
+            local bestPrompt, bestD = nil, 18
+            for _, desc in ipairs(workspace:GetDescendants()) do
+                if desc:IsA("ProximityPrompt") and desc.Enabled then
+                    local pp = desc.Parent
+                    local pPos = pp and ((pp:IsA("BasePart") and pp.Position) or (pp:IsA("Model") and pp:GetPivot().Position))
+                    if pPos then
+                        local d = (pPos - root.Position).Magnitude
+                        if d < bestD then
+                            bestD = d
+                            bestPrompt = desc
+                        end
+                    end
+                end
+            end
+            if bestPrompt then
+                pcall(fireproximityprompt, bestPrompt)
+            end
+        end
+    end
+
+    trackLocal(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if Ryn._Unloaded or gameProcessed or UserInputService:GetFocusedTextBox() then return end
+        if not State.ClickWalkEnabled and not State.PathClickAddEnabled then return end
+
+        if State.PathClickAddEnabled and input.UserInputType == Enum.UserInputType.MouseButton2 then
+            Movement:RemoveLastPathPoint()
+            return
+        end
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+
+        local cam = workspace.CurrentCamera
+        local char = LocalPlayer and LocalPlayer.Character
+        if not cam or not char then return end
+        local mousePos = UserInputService:GetMouseLocation()
+        local ray = cam:ViewportPointToRay(mousePos.X, mousePos.Y)
+        local p = RaycastParams.new()
+        p.FilterType = Enum.RaycastFilterType.Exclude
+        p.FilterDescendantsInstances = pathFolder and { char, pathFolder } or { char }
+        local hit = workspace:Raycast(ray.Origin, ray.Direction * 1500, p)
+        if not hit then return end
+
+        if State.PathClickAddEnabled then
+            local idx = Movement:AddPathPoint(hit.Position, State.PathPointAction)
+            if Ryn.Notify then
+                Ryn:Notify({ Title = "Path Macro", Content = "Added waypoint #" .. idx, Type = "Info", Duration = 1.2 })
+            end
+        elseif State.ClickWalkEnabled then
+            clickWalkTarget = hit.Position
+        end
+    end))
+
+    if LocalPlayer then
+        trackLocal(LocalPlayer.CharacterAdded:Connect(function()
+            if not Ryn._Unloaded and State.PathTriggerMode == "OnRespawn" and #pathPoints > 0 then
+                task.delay(0.8, function()
+                    if not Ryn._Unloaded and State.PathTriggerMode == "OnRespawn" then
+                        Movement:PlayPath()
+                    end
+                end)
+            end
+        end))
+    end
+
+    trackLocal(RunService.Heartbeat:Connect(function(dt)
+        if Ryn._Unloaded then return end
+        local _, hum, root = getCharParts()
+        if not hum or not root or hum.Health <= 0 then return end
+
+        -- Activation triggers
+        if not pathPlaying and #pathPoints > 0 then
+            if State.PathTriggerMode == "OnHealthBelow" and hum.Health <= (State.PathTriggerHP or 40) then
+                Movement:PlayPath()
+            elseif State.PathTriggerMode == "OnInterval" then
+                local now = os.clock()
+                if now - pathLastInterval >= math.max(2, State.PathTriggerInterval or 15) then
+                    pathLastInterval = now
+                    Movement:PlayPath()
+                end
+            end
+        end
+
+        -- Click-to-Walk single target
+        if clickWalkTarget and State.ClickWalkEnabled and not pathPlaying then
+            local d = (Vector3.new(clickWalkTarget.X, root.Position.Y, clickWalkTarget.Z) - root.Position).Magnitude
+            if d <= 3.5 then
+                clickWalkTarget = nil
+            else
+                hum:MoveTo(clickWalkTarget)
+            end
+        end
+
+        -- Waypoint Path Macro Runner
+        if pathPlaying and #pathPoints > 0 then
+            if os.clock() < pathWaitUntil then return end
+            local wp = pathPoints[pathIndex]
+            if not wp then
+                if State.PathLoop then
+                    pathIndex = 1
+                else
+                    pathPlaying = false
+                end
+                return
+            end
+
+            local flatTarget = Vector3.new(wp.pos.X, root.Position.Y, wp.pos.Z)
+            local dist = (flatTarget - root.Position).Magnitude
+            if dist <= 3.8 then
+                runWaypointAction(wp.action, hum, root)
+                pathStuckTimer = 0
+                pathLastDist = math.huge
+                pathIndex = pathIndex + 1
+                if pathIndex > #pathPoints then
+                    if State.PathLoop then
+                        pathIndex = 1
+                    else
+                        pathPlaying = false
+                    end
+                end
+            else
+                if State.PathMode == "Glide" then
+                    local step = (wp.pos + Vector3.new(0, 3, 0) - root.Position)
+                    if step.Magnitude > 0.1 then
+                        local spd = State.WalkSpeedEnabled and State.WalkSpeed or 32
+                        root.CFrame = root.CFrame + step.Unit * math.min(step.Magnitude, spd * dt)
+                        root.AssemblyLinearVelocity = Vector3.zero
+                    end
+                elseif State.PathMode == "Pathfind" and PathfindingService then
+                    local path = PathfindingService:CreatePath({ AgentCanJump = true })
+                    local ok = pcall(function() path:ComputeAsync(root.Position, wp.pos) end)
+                    local wps = ok and path:GetWaypoints()
+                    if wps and #wps >= 2 then
+                        if wps[2].Action == Enum.PathWaypointAction.Jump then
+                            hum.Jump = true
+                        end
+                        hum:MoveTo(wps[2].Position)
+                    else
+                        hum:MoveTo(wp.pos)
+                    end
+                else
+                    hum:MoveTo(wp.pos)
+                    if dist >= pathLastDist - 0.05 then
+                        pathStuckTimer += dt
+                        if pathStuckTimer >= 0.7 then
+                            hum.Jump = true
+                            pathStuckTimer = 0
+                        end
+                    else
+                        pathStuckTimer = 0
+                    end
+                    pathLastDist = dist
+                end
+            end
+        end
+    end))
 
     if RootGui then
         trackLocal(RootGui.Destroying:Connect(function()
@@ -1146,6 +1423,7 @@ return function(Ryn)
         Movement:StopMacroRecord()
         Movement:StopMacro()
         table.clear(macroFrames)
+        Movement:ClearPath()
         if origGravity ~= nil then
             pcall(function() workspace.Gravity = origGravity end)
             origGravity = nil
