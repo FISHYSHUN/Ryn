@@ -56,7 +56,12 @@ return function(Ryn)
         }, parentLayer)
         tween(backdrop, 0.15, { BackgroundTransparency = 0.45 })
 
-        local contentLines = math.max(1, math.ceil(#content / math.max(20, math.floor((width - 40) / 7))))
+        local charsPerLine = math.max(20, math.floor((width - 40) / 7))
+        local contentLines = 0
+        for line in (content .. "\n"):gmatch("([^\n]*)\n") do
+            contentLines += math.max(1, math.ceil(#line / charsPerLine))
+        end
+        contentLines = math.max(1, contentLines)
         local contentHeight = math.max(36, math.min(220, contentLines * 16 + 8))
         local boxHeight = 36 + contentHeight + 48
 

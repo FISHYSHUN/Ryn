@@ -127,6 +127,14 @@ return function(Ryn)
     local bhopPrevLook = nil
     local wasBhop = false
     local bhopSavedWalkSpeed = nil
+    local origGravity = nil
+    local spiderRayParams = RaycastParams.new()
+    spiderRayParams.FilterType = Enum.RaycastFilterType.Exclude
+    local lastSpiderChar = nil
+    local noclipChar = nil
+    local noclipParts = {}
+    local noclipDescConn = nil
+    local noclipRemConn = nil
 
     local function getCharParts()
         local char = LocalPlayer and LocalPlayer.Character
@@ -267,13 +275,54 @@ return function(Ryn)
         end
     end))
 
+    local function clearNoclipCache()
+        if noclipDescConn then
+            pcall(function() noclipDescConn:Disconnect() end)
+            noclipDescConn = nil
+        end
+        if noclipRemConn then
+            pcall(function() noclipRemConn:Disconnect() end)
+            noclipRemConn = nil
+        end
+        noclipChar = nil
+        table.clear(noclipParts)
+    end
+
+    local function rebuildNoclipParts(char)
+        clearNoclipCache()
+        noclipChar = char
+        if not char then return end
+        for _, inst in ipairs(char:GetDescendants()) do
+            if inst:IsA("BasePart") then
+                table.insert(noclipParts, inst)
+            end
+        end
+        noclipDescConn = trackLocal(char.DescendantAdded:Connect(function(inst)
+            if inst:IsA("BasePart") then
+                table.insert(noclipParts, inst)
+            end
+        end))
+        noclipRemConn = trackLocal(char.DescendantRemoving:Connect(function(inst)
+            if inst:IsA("BasePart") then
+                local idx = table.find(noclipParts, inst)
+                if idx then
+                    table.remove(noclipParts, idx)
+                end
+                savedCollide[inst] = nil
+            end
+        end))
+    end
+
     -- 5. Noclip (Stepped runs before physics)
     trackLocal(RunService.Stepped:Connect(function()
         if Ryn._Unloaded then return end
         local char = LocalPlayer and LocalPlayer.Character
         if State.NoclipEnabled and char then
-            for _, inst in ipairs(char:GetDescendants()) do
-                if inst:IsA("BasePart") then
+            if char ~= noclipChar then
+                rebuildNoclipParts(char)
+            end
+            for _, inst in ipairs(noclipParts) do
+                if inst.Parent then
                     if savedCollide[inst] == nil then
                         savedCollide[inst] = inst.CanCollide
                     end
@@ -292,7 +341,7 @@ return function(Ryn)
             return
         end
 
-        local _, hum, root = getCharParts()
+        local char, hum, root = getCharParts()
         if not hum or not root or hum.Health <= 0 then
             return
         end
@@ -362,7 +411,12 @@ return function(Ryn)
                 bhopPrevLook = nil
             end
             if not State.WalkSpeedEnabled then
+                if bhopSavedWalkSpeed == nil then
+                    bhopSavedWalkSpeed = hum.WalkSpeed
+                end
                 hum.WalkSpeed = 0
+            else
+                bhopSavedWalkSpeed = nil
             end
 
             local cam = workspace.CurrentCamera
@@ -522,10 +576,11 @@ return function(Ryn)
 
         -- 12. Spider / Wall Climb
         if State.SpiderEnabled and root and hum then
-            local rp = RaycastParams.new()
-            rp.FilterType = Enum.RaycastFilterType.Exclude
-            rp.FilterDescendantsInstances = { char }
-            local hit = workspace:Raycast(root.Position, root.CFrame.LookVector * 2.6, rp)
+            if lastSpiderChar ~= char then
+                lastSpiderChar = char
+                spiderRayParams.FilterDescendantsInstances = char and { char } or {}
+            end
+            local hit = workspace:Raycast(root.Position, root.CFrame.LookVector * 2.6, spiderRayParams)
             if hit and hum.MoveDirection.Magnitude > 0 then
                 local v = root.AssemblyLinearVelocity
                 root.AssemblyLinearVelocity = Vector3.new(v.X, State.SpiderSpeed or 28, v.Z)
@@ -538,7 +593,6 @@ return function(Ryn)
         end
     end))
 
-    local origGravity = nil
     local waypoints = {}
     local skyPlatform = nil
 
@@ -617,6 +671,7 @@ return function(Ryn)
     end
 
     function Movement:Destroy()
+        clearNoclipCache()
         for _, conn in ipairs(connections) do
             pcall(function() conn:Disconnect() end)
         end
@@ -624,6 +679,11 @@ return function(Ryn)
 
         local _, hum = getCharParts()
         restoreWalkSpeed(hum)
+        if wasBhop and bhopSavedWalkSpeed and hum and not State.WalkSpeedEnabled then
+            pcall(function() hum.WalkSpeed = bhopSavedWalkSpeed end)
+        end
+        wasBhop = false
+        bhopSavedWalkSpeed = nil
         restoreJumpPower(hum)
         restoreNoclip()
         if hum then

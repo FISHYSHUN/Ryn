@@ -74,16 +74,12 @@ return function(Ryn)
     local itemBackups = {} -- [itemTable] = { [field] = origValue }
     local hitboxBackups = {} -- [BasePart] = { Size, Transparency, CanCollide, Massless }
     local cachedLibrary = nil
-    local libraryChecked = false
     local cachedMechanics = nil
-    local mechanicsChecked = false
     local lastTriggerTime = 0
     local running = true
 
     local function getItemLibrary()
         if cachedLibrary then return cachedLibrary end
-        if libraryChecked then return nil end
-        libraryChecked = true
         if not ReplicatedStorage then return nil end
         local modules = ReplicatedStorage:FindFirstChild("Modules")
         local libMod = modules and modules:FindFirstChild("ItemLibrary")
@@ -98,8 +94,6 @@ return function(Ryn)
 
     local function getMechanicsController()
         if cachedMechanics then return cachedMechanics end
-        if mechanicsChecked then return nil end
-        mechanicsChecked = true
         if not LocalPlayer then return nil end
         local ps = LocalPlayer:FindFirstChild("PlayerScripts")
         local controllers = ps and ps:FindFirstChild("Controllers")
@@ -218,6 +212,13 @@ return function(Ryn)
     end
 
     function Rivals:RestoreAll()
+        Config.ExpandHead = false
+        Config.ExpandBody = false
+        Config.NoCameraRecoil = false
+        Config.TriggerBot = false
+        Config.AlwaysSprint = false
+        Config.SlideBoost = false
+
         for itemTbl, fields in pairs(itemBackups) do
             if type(itemTbl) == "table" then
                 for field, orig in pairs(fields) do
@@ -284,15 +285,26 @@ return function(Ryn)
                                     }
                                 end
                                 local scale = isHead and Config.HeadScale or Config.BodyScale
-                                desc.Size = hitboxBackups[desc].Size * scale
-                                desc.Transparency = Config.HitboxTransparency
-                                desc.CanCollide = false
-                                desc.Massless = true
+                                local orig = hitboxBackups[desc]
+                                local ok = pcall(function()
+                                    desc.Size = orig.Size * scale
+                                    desc.Transparency = Config.HitboxTransparency
+                                    desc.CanCollide = false
+                                    desc.Massless = true
+                                end)
+                                if not ok then
+                                    hitboxBackups[desc] = nil
+                                end
                             elseif hitboxBackups[desc] then
                                 restoreHitboxPart(desc)
                             end
                         end
                     end
+                end
+            end
+            for part in pairs(hitboxBackups) do
+                if not part or not part.Parent then
+                    hitboxBackups[part] = nil
                 end
             end
         elseif next(hitboxBackups) ~= nil then
@@ -365,6 +377,14 @@ return function(Ryn)
         end
         table.clear(connections)
         self:RestoreAll()
+    end
+
+    local prevUnload = Ryn.Unload
+    function Ryn:Unload(...)
+        Rivals:Destroy()
+        if type(prevUnload) == "function" then
+            return prevUnload(self, ...)
+        end
     end
 
     Ryn.Rivals = Rivals

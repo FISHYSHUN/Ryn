@@ -422,6 +422,10 @@ return function(Ryn)
         if entry.Highlight then
             entry.Highlight:Destroy()
         end
+        if entry.HeadDotGui then
+            entry.HeadDotGui:Destroy()
+            entry.HeadDotGui = nil
+        end
     end
 
     for _, p in ipairs(Players:GetPlayers()) do
@@ -670,18 +674,21 @@ return function(Ryn)
         local boxY = topPos.Y
 
         -- 1. 2D Box ESP (Full or Corner brackets)
-        local useCorner = State.BoxStyle == "Corner"
-        local cornerLen = math.max(4, math.min(boxW, boxH) * 0.28)
-        local cornerSegs = {
-            { Vector2.new(boxX, boxY), Vector2.new(boxX + cornerLen, boxY) },
-            { Vector2.new(boxX, boxY), Vector2.new(boxX, boxY + cornerLen) },
-            { Vector2.new(boxX + boxW, boxY), Vector2.new(boxX + boxW - cornerLen, boxY) },
-            { Vector2.new(boxX + boxW, boxY), Vector2.new(boxX + boxW, boxY + cornerLen) },
-            { Vector2.new(boxX, boxY + boxH), Vector2.new(boxX + cornerLen, boxY + boxH) },
-            { Vector2.new(boxX, boxY + boxH), Vector2.new(boxX, boxY + boxH - cornerLen) },
-            { Vector2.new(boxX + boxW, boxY + boxH), Vector2.new(boxX + boxW - cornerLen, boxY + boxH) },
-            { Vector2.new(boxX + boxW, boxY + boxH), Vector2.new(boxX + boxW, boxY + boxH - cornerLen) },
-        }
+        local useCorner = State.BoxEnabled and State.BoxStyle == "Corner"
+        local cornerSegs = nil
+        if useCorner then
+            local cornerLen = math.max(4, math.min(boxW, boxH) * 0.28)
+            cornerSegs = {
+                { Vector2.new(boxX, boxY), Vector2.new(boxX + cornerLen, boxY) },
+                { Vector2.new(boxX, boxY), Vector2.new(boxX, boxY + cornerLen) },
+                { Vector2.new(boxX + boxW, boxY), Vector2.new(boxX + boxW - cornerLen, boxY) },
+                { Vector2.new(boxX + boxW, boxY), Vector2.new(boxX + boxW, boxY + cornerLen) },
+                { Vector2.new(boxX, boxY + boxH), Vector2.new(boxX + cornerLen, boxY + boxH) },
+                { Vector2.new(boxX, boxY + boxH), Vector2.new(boxX, boxY + boxH - cornerLen) },
+                { Vector2.new(boxX + boxW, boxY + boxH), Vector2.new(boxX + boxW - cornerLen, boxY + boxH) },
+                { Vector2.new(boxX + boxW, boxY + boxH), Vector2.new(boxX + boxW, boxY + boxH - cornerLen) },
+            }
+        end
 
         if entry.UsingDrawing then
             if State.BoxEnabled then
@@ -945,6 +952,8 @@ return function(Ryn)
     local crosshairLines = nil
     local origCamOcc = LocalPlayer and LocalPlayer.DevCameraOcclusionMode
     local origMaxZoom = LocalPlayer and LocalPlayer.CameraMaxZoomDistance
+    local wasCamNoClip = false
+    local wasUnlockZoom = false
     local localPointLight = nil
 
     local function updateCrosshair(viewport)
@@ -991,14 +1000,28 @@ return function(Ryn)
     local function updateCameraAndLight()
         if LocalPlayer then
             if State.CameraNoClipEnabled then
+                if not wasCamNoClip then
+                    origCamOcc = LocalPlayer.DevCameraOcclusionMode
+                    wasCamNoClip = true
+                end
                 pcall(function() LocalPlayer.DevCameraOcclusionMode = Enum.DevCameraOcclusionMode.Invisicam end)
-            elseif origCamOcc then
-                pcall(function() LocalPlayer.DevCameraOcclusionMode = origCamOcc end)
+            elseif wasCamNoClip then
+                wasCamNoClip = false
+                if origCamOcc then
+                    pcall(function() LocalPlayer.DevCameraOcclusionMode = origCamOcc end)
+                end
             end
             if State.UnlockZoomEnabled then
+                if not wasUnlockZoom then
+                    origMaxZoom = LocalPlayer.CameraMaxZoomDistance
+                    wasUnlockZoom = true
+                end
                 pcall(function() LocalPlayer.CameraMaxZoomDistance = 400 end)
-            elseif origMaxZoom then
-                pcall(function() LocalPlayer.CameraMaxZoomDistance = origMaxZoom end)
+            elseif wasUnlockZoom then
+                wasUnlockZoom = false
+                if origMaxZoom then
+                    pcall(function() LocalPlayer.CameraMaxZoomDistance = origMaxZoom end)
+                end
             end
 
             local char = LocalPlayer.Character
@@ -1027,7 +1050,11 @@ return function(Ryn)
             Visuals:Destroy()
             return
         end
-        local anyWorld = State.FullbrightEnabled or State.AmbienceEnabled or State.NoFog or State.FOVEnabled
+        local anyWorld = State.FullbrightEnabled
+            or State.AmbienceEnabled
+            or State.NoFog
+            or State.FOVEnabled
+            or State.FogOverrideEnabled
         if anyWorld then
             wasAnyWorld = true
             applyWorldAndCamera()
@@ -1046,6 +1073,8 @@ return function(Ryn)
             or State.NameEnabled
             or State.DistanceEnabled
             or State.WeaponEnabled
+            or State.SpeedTagEnabled
+            or State.HeadDotEnabled
             or State.HealthBarEnabled
             or State.TracerEnabled
             or State.LookRayEnabled

@@ -41,6 +41,9 @@ return function(Ryn)
         return t
     end
 
+    Ryn._ThemeListeners = setmetatable(Ryn._ThemeListeners or {}, { __mode = "k" })
+    Ryn._ThemeCallbacks = setmetatable(Ryn._ThemeCallbacks or {}, { __mode = "k" })
+
     local function bindTheme(obj, propMap)
         local existing = Ryn._ThemeListeners[obj]
         if existing then
@@ -227,9 +230,8 @@ return function(Ryn)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.MouseButton2 then
             if ActivePopup and ActivePopup.Frame and ActivePopup.Frame.Parent then
                 local mousePt = UserInputService:GetMouseLocation()
-                local inputPt = Vector2.new(input.Position.X, input.Position.Y)
-                local insidePopup = isPointInGui(ActivePopup.Frame, mousePt) or isPointInGui(ActivePopup.Frame, inputPt)
-                local insideTrigger = isPointInGui(ActivePopup.Trigger, mousePt) or isPointInGui(ActivePopup.Trigger, inputPt)
+                local insidePopup = isPointInGui(ActivePopup.Frame, mousePt)
+                local insideTrigger = isPointInGui(ActivePopup.Trigger, mousePt)
                 if not insidePopup and not insideTrigger then
                     closeActivePopup()
                 end
@@ -261,7 +263,13 @@ return function(Ryn)
             end)
         end
         table.clear(self._Connections)
-        table.clear(self._ThemeListeners)
+        if self._ThemeListeners then
+            table.clear(self._ThemeListeners)
+        end
+        if self._ThemeCallbacks then
+            table.clear(self._ThemeCallbacks)
+        end
+        self._OpenCommandBar = nil
         if RootGui and RootGui.Parent then
             RootGui:Destroy()
         end

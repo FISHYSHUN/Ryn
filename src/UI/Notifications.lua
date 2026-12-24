@@ -20,6 +20,7 @@ return function(Ryn)
         Position = UDim2.new(1, -16, 1, -16),
         Size = UDim2.fromOffset(300, 500),
         AnchorPoint = Vector2.new(1, 1),
+        ClipsDescendants = true,
         ZIndex = 90,
     }, RootGui)
 
@@ -45,7 +46,7 @@ return function(Ryn)
         end
     end
 
-    local function dismissToast(toastFrame)
+    local function dismissToast(toastFrame, immediate)
         if not toastFrame then return end
         for i = #activeToasts, 1, -1 do
             if activeToasts[i] == toastFrame then
@@ -54,12 +55,16 @@ return function(Ryn)
             end
         end
         if toastFrame.Parent then
-            tween(toastFrame, 0.12, { Size = UDim2.fromOffset(300, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-            task.delay(0.12, function()
-                if toastFrame and toastFrame.Parent then
-                    toastFrame:Destroy()
-                end
-            end)
+            if immediate then
+                toastFrame:Destroy()
+            else
+                tween(toastFrame, 0.12, { Size = UDim2.fromOffset(300, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+                task.delay(0.12, function()
+                    if toastFrame and toastFrame.Parent then
+                        toastFrame:Destroy()
+                    end
+                end)
+            end
         end
     end
 
@@ -90,7 +95,7 @@ return function(Ryn)
 
         pruneDestroyedToasts()
         while #activeToasts >= MAX_VISIBLE_TOASTS do
-            dismissToast(activeToasts[1])
+            dismissToast(activeToasts[1], true)
         end
 
         toastCounter += 1
@@ -173,14 +178,6 @@ return function(Ryn)
             ZIndex = 93,
         }, progBg)
         bindTheme(progFill, { BackgroundColor3 = accentKey })
-
-        outer.Position = UDim2.fromOffset(320, 0)
-
-        -- Brief pixel border flash on toast spawn
-        local activeTheme = Ryn.Themes and Ryn.Themes[Ryn.ActiveTheme]
-        local targetBorderColor = (activeTheme and activeTheme[accentKey]) or inner.BackgroundColor3
-        inner.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-        tween(inner, 0.25, { BackgroundColor3 = targetBorderColor }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
         tween(progFill, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
 

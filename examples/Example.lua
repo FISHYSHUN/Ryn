@@ -11,9 +11,19 @@
 
 local PreloadedRyn = ...
 
-local Ryn = PreloadedRyn or loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
-))()
+local Ryn = PreloadedRyn
+if not Ryn then
+    local ok, res = pcall(function()
+        return loadstring(game:HttpGet(
+            "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
+        ))()
+    end)
+    if not ok or not res then
+        warn("[Ryn] Failed to load Ryn: " .. tostring(res))
+        return
+    end
+    Ryn = res
+end
 
 local Watermark = Ryn:CreateWatermark({
     Title = "RYN // POTASSIUM",
@@ -238,38 +248,6 @@ AimTuning:AddSlider({
     Default = 60,
     Callback = function(v)
         Ryn.Aiming.Config.StickyBreakDist = v
-    end,
-})
-AimTuning:AddToggle({
-    Name = "Triggerbot",
-    Flag = "AimTriggerbot",
-    Default = false,
-    Callback = function(v)
-        Ryn.Aiming.Config.TriggerbotEnabled = v
-    end,
-})
-AimTuning:AddSlider({
-    Name = "Triggerbot Delay",
-    Flag = "AimTriggerDelay",
-    Min = 10,
-    Max = 300,
-    Increment = 5,
-    Suffix = "ms",
-    Default = 40,
-    Callback = function(v)
-        Ryn.Aiming.Config.TriggerbotDelayMs = v
-    end,
-})
-AimTuning:AddSlider({
-    Name = "Triggerbot Range",
-    Flag = "AimTriggerRange",
-    Min = 50,
-    Max = 1500,
-    Increment = 25,
-    Suffix = "st",
-    Default = 500,
-    Callback = function(v)
-        Ryn.Aiming.Config.TriggerbotRange = v
     end,
 })
 AimTuning:AddToggle({
@@ -888,24 +866,17 @@ UtilLeft:AddButton({
     Name = "Spectate Target",
     Callback = function()
         local name = Ryn.Flags.UtilTargetName
-        if name and name ~= "" then
-            Ryn.Utility:Spectate(name)
+        if not name or name == "" then
+            Ryn:Notify({ Title = "Utility", Content = "Enter a target player name first.", Type = "Warning", Duration = 2 })
+            return
         end
+        Ryn.Utility:Spectate(name)
     end,
 })
 UtilLeft:AddButton({
     Name = "Stop Spectate",
     Callback = function()
         Ryn.Utility:StopSpectate()
-    end,
-})
-UtilLeft:AddButton({
-    Name = "Teleport to Target",
-    Callback = function()
-        local name = Ryn.Flags.UtilTargetName
-        if name and name ~= "" then
-            Ryn.Utility:TeleportTo(name)
-        end
     end,
 })
 
@@ -921,18 +892,6 @@ UtilRight:AddToggle({
     Flag = "UtilFPSBoost",
     Default = false,
     Callback = function(v) Ryn.Utility:SetFPSBoost(v) end,
-})
-UtilRight:AddButton({
-    Name = "Rejoin Server",
-    Callback = function()
-        Ryn.Utility:Rejoin()
-    end,
-})
-UtilRight:AddButton({
-    Name = "Server Hop (Low Pop)",
-    Callback = function()
-        Ryn.Utility:ServerHop(true)
-    end,
 })
 
 local UtilMisc = UtilityTab:AddSection({ Name = "Tool & Player Misc", Side = "Right" })
@@ -1041,6 +1000,10 @@ UtilMisc:AddButton({
     Name = "Teleport to Selected Player",
     Callback = function()
         local target = Ryn.Flags.UtilTargetName or ""
+        if target == "" then
+            Ryn:Notify({ Title = "Utility", Content = "Enter a target player name first.", Type = "Warning", Duration = 2 })
+            return
+        end
         if not Ryn.Utility:TeleportToPlayer(target) then
             Ryn:Notify({ Title = "Utility", Content = "Target player not found.", Type = "Warning", Duration = 2 })
         end
@@ -1287,6 +1250,14 @@ if Ryn.Rivals then
             Ryn.Rivals:Apply()
         end,
     })
+    RivalsHitbox:AddToggle({
+        Name = "Team Check",
+        Flag = "RivalsTeamCheck",
+        Default = true,
+        Callback = function(v)
+            Ryn.Rivals.Config.TeamCheck = v
+        end,
+    })
 
     local RivalsCombat = RivalsTab:AddSection({ Name = "Combat & Movement", Side = "Right" })
     RivalsCombat:AddToggle({
@@ -1438,6 +1409,18 @@ if Ryn.SpinAndHide then
         Default = false,
         Callback = function(v)
             Ryn.SpinAndHide:Set("AutoMedkit", v)
+        end,
+    })
+    SpinWorld:AddSlider({
+        Name = "Auto Medkit HP",
+        Flag = "SpinAutoMedkitHP",
+        Min = 10,
+        Max = 95,
+        Increment = 5,
+        Suffix = "HP",
+        Default = 70,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("AutoMedkitHP", v)
         end,
     })
     SpinWorld:AddButton({

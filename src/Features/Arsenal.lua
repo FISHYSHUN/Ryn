@@ -124,7 +124,9 @@ return function(Ryn)
     local function setOrCreateValue(weapon, name, className, newValue)
         local existing = weapon:FindFirstChild(name)
         if existing and existing:IsA("ValueBase") then
-            setVal(existing, true, newValue)
+            if typeof(existing.Value) == typeof(newValue) then
+                setVal(existing, true, newValue)
+            end
             return
         end
         local ok, inst = pcall(Instance.new, className)
@@ -240,6 +242,20 @@ return function(Ryn)
     end
 
     function Arsenal:RestoreAll()
+        Config.NoSpread = false
+        Config.NoRecoil = false
+        Config.RapidFire = false
+        Config.FullAuto = false
+        Config.InstantReload = false
+        Config.InstantEquip = false
+        Config.MultiBullet = false
+        Config.MaxRange = false
+        Config.NoSlowdown = false
+        Config.InfiniteAmmo = false
+        Config.ThirdPerson = false
+        Config.BulletType = "Default"
+        Config.VisualBulletType = "None"
+
         clearAddedInstances()
         for valObj, orig in pairs(backups) do
             if valObj and valObj.Parent then
@@ -396,7 +412,9 @@ return function(Ryn)
             if proj and proj.Parent then
                 proj:Destroy()
             end
-            spawnImpactFlash(endpoint, style.Color)
+            if running and not Ryn._Unloaded then
+                spawnImpactFlash(endpoint, style.Color)
+            end
         end)
         tw:Play()
     end
@@ -477,6 +495,14 @@ return function(Ryn)
             visualBulletsFolder = nil
         end
         self:RestoreAll()
+    end
+
+    local prevUnload = Ryn.Unload
+    function Ryn:Unload(...)
+        Arsenal:Destroy()
+        if type(prevUnload) == "function" then
+            return prevUnload(self, ...)
+        end
     end
 
     Ryn.Arsenal = Arsenal

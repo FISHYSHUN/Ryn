@@ -49,7 +49,10 @@ return function(Ryn)
         for flag, opt in pairs(self.Options) do
             if not IGNORED_FLAGS[flag] and type(opt) == "table" then
                 if opt.Type == "ColorPicker" and typeof(opt.Value) == "Color3" then
-                    payload[flag] = { __color = opt.Value:ToHex() }
+                    payload[flag] = {
+                        __color = opt.Value:ToHex(),
+                        __rainbow = opt.Rainbow == true,
+                    }
                 elseif opt.Type == "Keybind" then
                     local keyName = "None"
                     local enumKind = "KeyCode"
@@ -121,28 +124,52 @@ return function(Ryn)
             return false
         end
 
+        local prevSuppress = self._SuppressRecordUse
+        self._SuppressRecordUse = true
+
+        local keybindEntries = {}
+        local function applyOption(flag, val)
+            local opt = self.Options[flag]
+            if opt and opt.Set then
+                pcall(function()
+                    if type(val) == "table" and val.__color then
+                        if opt.SetRainbow then
+                            opt:SetRainbow(false)
+                        end
+                        opt:Set(Color3.fromHex(val.__color))
+                        if val.__rainbow and opt.SetRainbow then
+                            opt:SetRainbow(true)
+                        end
+                    elseif type(val) == "table" and val.__keycode then
+                        local enumTbl = (val.__enum == "UserInputType") and Enum.UserInputType or Enum.KeyCode
+                        local okEnum, kc = pcall(function() return enumTbl[val.__keycode] end)
+                        if okEnum and kc then
+                            opt:Set(kc, val.__mode)
+                        elseif val.__mode then
+                            opt:Set(nil, val.__mode)
+                        end
+                    else
+                        opt:Set(val)
+                    end
+                end)
+            end
+        end
+
         for flag, val in pairs(decoded) do
             if not IGNORED_FLAGS[flag] then
-                local opt = self.Options[flag]
-                if opt and opt.Set then
-                    pcall(function()
-                        if type(val) == "table" and val.__color then
-                            opt:Set(Color3.fromHex(val.__color))
-                        elseif type(val) == "table" and val.__keycode then
-                            local enumTbl = (val.__enum == "UserInputType") and Enum.UserInputType or Enum.KeyCode
-                            local okEnum, kc = pcall(function() return enumTbl[val.__keycode] end)
-                            if okEnum and kc then
-                                opt:Set(kc, val.__mode)
-                            elseif val.__mode then
-                                opt:Set(nil, val.__mode)
-                            end
-                        else
-                            opt:Set(val)
-                        end
-                    end)
+                if type(val) == "table" and val.__keycode then
+                    table.insert(keybindEntries, { flag = flag, val = val })
+                else
+                    applyOption(flag, val)
                 end
             end
         end
+
+        for _, entry in ipairs(keybindEntries) do
+            applyOption(entry.flag, entry.val)
+        end
+
+        self._SuppressRecordUse = prevSuppress
 
         self:Notify({ Title = "Config Loaded", Content = name .. ".json", Type = "Success" })
         return true

@@ -21,6 +21,7 @@ return function(Ryn)
     local HttpService = Services.HttpService
     local LocalPlayer = Services.LocalPlayer
     local Lighting = Services.getService("Lighting")
+    local ReplicatedStorage = Services.getService("ReplicatedStorage")
     local TeleportService = Services.getService("TeleportService")
     local VirtualUser = Services.getService("VirtualUser")
     local track = Ryn._Internal.track
@@ -82,7 +83,7 @@ return function(Ryn)
         FollowDistance = 5,
         AntiSit = false,
         WalkFling = false,
-        GameVolume = 0, -- 0..100% (ignores VoiceChat)
+        GameVolume = 100, -- 0..100% (ignores VoiceChat)
         AutoClickerEnabled = false,
         AutoClickerCPS = 10,
         AutoRespawnEnabled = false,
@@ -99,6 +100,8 @@ return function(Ryn)
     local savedHandles = {}  -- [BasePart] = { Size, Transparency, Massless, CanCollide }
     local savedFPS = {}      -- [Instance] = { prop = val }
     local savedVolumes = {}  -- [Sound] = originalVolume
+    local playerConns = {}   -- [Player] = { charAdded, died, chatted }
+    local cachedHitboxParts = {} -- [Player] = { char = Model, partName = string, part = BasePart? }
     local origGlobalShadows = Lighting.GlobalShadows
     local fpsModified = false
     local lastTriggerTime = 0
@@ -205,13 +208,16 @@ return function(Ryn)
     -- 3. Rapid-Fire cooldown restoration
     local function restoreToolCooldowns()
         for inst, orig in pairs(savedToolVals) do
-            if inst and inst.Parent then
+            if orig.IsAttr then
+                local tool = orig.Tool
+                if tool and tool.Parent then
+                    pcall(function()
+                        tool:SetAttribute(orig.Key, orig.Value)
+                    end)
+                end
+            elseif typeof(inst) == "Instance" and inst.Parent then
                 pcall(function()
-                    if orig.IsAttr then
-                        inst:SetAttribute(orig.Key, orig.Value)
-                    else
-                        inst.Value = orig.Value
-                    end
+                    inst.Value = orig.Value
                 end)
             end
         end
@@ -254,7 +260,7 @@ return function(Ryn)
             if type(attrVal) == "number" and COOLDOWN_NAMES[attrName] then
                 local key = tostring(tool) .. ":" .. attrName
                 if not savedToolVals[key] then
-                    savedToolVals[key] = { IsAttr = true, Key = attrName, Value = attrVal }
+                    savedToolVals[key] = { IsAttr = true, Tool = tool, Key = attrName, Value = attrVal }
                 end
                 tool:SetAttribute(attrName, State.RapidFireCooldown)
             end
@@ -503,11 +509,34 @@ return function(Ryn)
         return self
     end
 
+    local function disconnectPlayerConns(player)
+        local entry = playerConns[player]
+        if not entry then return end
+        if entry.charAdded then pcall(function() entry.charAdded:Disconnect() end) end
+        if entry.died then pcall(function() entry.died:Disconnect() end) end
+        if entry.chatted then pcall(function() entry.chatted:Disconnect() end) end
+        playerConns[player] = nil
+    end
+
+    local function ensurePlayerConnEntry(player)
+        local entry = playerConns[player]
+        if not entry then
+            entry = {}
+            playerConns[player] = entry
+        end
+        return entry
+    end
+
     local function hookPlayerDeath(player)
+        local entry = ensurePlayerConnEntry(player)
         local function onChar(char)
+            if entry.died then
+                pcall(function() entry.died:Disconnect() end)
+                entry.died = nil
+            end
             local hum = char:WaitForChild("Humanoid", 5)
-            if hum then
-                trackLocal(hum.Died:Connect(function()
+            if hum and char.Parent and player.Parent then
+                entry.died = trackLocal(hum.Died:Connect(function()
                     emitLog("Died: " .. player.Name, "warn")
                 end))
             end
@@ -515,7 +544,10 @@ return function(Ryn)
         if player.Character then
             task.spawn(onChar, player.Character)
         end
-        trackLocal(player.CharacterAdded:Connect(onChar))
+        if entry.charAdded then
+            pcall(function() entry.charAdded:Disconnect() end)
+        end
+        entry.charAdded = trackLocal(player.CharacterAdded:Connect(onChar))
     end
 
     for _, p in ipairs(Players:GetPlayers()) do
@@ -527,6 +559,8 @@ return function(Ryn)
     end))
     trackLocal(Players.PlayerRemoving:Connect(function(p)
         emitLog("Left: " .. p.Name, "info")
+        disconnectPlayerConns(p)
+        cachedHitboxParts[p] = nil
         if State.SpectateTarget == p then
             Utility:StopSpectate()
         end
@@ -543,6 +577,22 @@ return function(Ryn)
             mouse1Held = false
         end
     end))
+
+    local function getCachedHitboxPart(player, char, partName)
+        local cached = cachedHitboxParts[player]
+        if cached and cached.char == char and cached.partName == partName and cached.part and cached.part.Parent then
+            return cached.part
+        end
+        local part = char:FindFirstChild(partName)
+            or char:FindFirstChild(partName, true)
+            or char:FindFirstChild("HumanoidRootPart")
+        cachedHitboxParts[player] = {
+            char = char,
+            partName = partName,
+            part = part,
+        }
+        return part
+    end
 
     -- Main Heartbeat loop for TriggerBot, Hitbox Expander, Rapid-Fire
     local trigParams = RaycastParams.new()
@@ -597,8 +647,7 @@ return function(Ryn)
             local targetSize = Vector3.new(State.HitboxSize, State.HitboxSize, State.HitboxSize)
             for _, p in ipairs(Players:GetPlayers()) do
                 if p ~= LocalPlayer and p.Character then
-                    local part = p.Character:FindFirstChild(State.HitboxPart, true)
-                        or p.Character:FindFirstChild("HumanoidRootPart")
+                    local part = getCachedHitboxPart(p, p.Character, State.HitboxPart)
                     local hum = p.Character:FindFirstChildOfClass("Humanoid")
                     if part and part:IsA("BasePart") and hum and hum.Health > 0 and not isTeammate(p, State.HitboxTeamCheck) then
                         if not savedHitboxes[part] then
@@ -773,16 +822,17 @@ return function(Ryn)
         State.GameVolume = clamped
         local mult = clamped / 100
 
-        local roots = { workspace, ReplicatedStorage, Players }
+        local roots = {}
+        if workspace then table.insert(roots, workspace) end
+        if ReplicatedStorage then table.insert(roots, ReplicatedStorage) end
+        if Players then table.insert(roots, Players) end
         if SoundService then table.insert(roots, SoundService) end
         if StarterGui then table.insert(roots, StarterGui) end
 
         for _, root in ipairs(roots) do
-            if root then
-                for _, desc in ipairs(root:GetDescendants()) do
-                    if desc:IsA("Sound") then
-                        applySoundVolume(desc, mult)
-                    end
+            for _, desc in ipairs(root:GetDescendants()) do
+                if desc:IsA("Sound") then
+                    applySoundVolume(desc, mult)
                 end
             end
         end
@@ -799,7 +849,7 @@ return function(Ryn)
     end
 
     trackLocal(game.DescendantAdded:Connect(function(desc)
-        if desc:IsA("Sound") and State.GameVolume < 100 then
+        if State.GameVolume < 100 and desc:IsA("Sound") then
             applySoundVolume(desc, State.GameVolume / 100)
         end
     end))
@@ -952,14 +1002,16 @@ return function(Ryn)
 
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer then
-            trackLocal(plr.Chatted:Connect(function(msg)
+            local entry = ensurePlayerConnEntry(plr)
+            entry.chatted = trackLocal(plr.Chatted:Connect(function(msg)
                 handleChatAlert(plr.Name, msg)
             end))
         end
     end
     trackLocal(Players.PlayerAdded:Connect(function(plr)
         if plr ~= LocalPlayer then
-            trackLocal(plr.Chatted:Connect(function(msg)
+            local entry = ensurePlayerConnEntry(plr)
+            entry.chatted = trackLocal(plr.Chatted:Connect(function(msg)
                 handleChatAlert(plr.Name, msg)
             end))
         end
@@ -1032,6 +1084,8 @@ return function(Ryn)
             pcall(function() conn:Disconnect() end)
         end
         table.clear(connections)
+        table.clear(playerConns)
+        table.clear(cachedHitboxParts)
 
         if triggerHolding then
             setTriggerHold(false)
@@ -1055,6 +1109,5 @@ return function(Ryn)
     end
 
     Ryn.Utility = Utility
-    Utility:SetGameVolume(State.GameVolume)
     return Utility
 end

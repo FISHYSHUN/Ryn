@@ -224,6 +224,21 @@ return function(Ryn)
         return nil
     end
 
+    local visRayParams = RaycastParams.new()
+    visRayParams.FilterType = Enum.RaycastFilterType.Exclude
+    visRayParams.IgnoreWater = true
+    local visExcludes = {}
+
+    local trigRayParams = RaycastParams.new()
+    trigRayParams.FilterType = Enum.RaycastFilterType.Exclude
+    trigRayParams.IgnoreWater = true
+    local trigExcludes = {}
+
+    local frameCounter = 0
+    local cachedBallisticsFrame = -1
+    local cachedBallisticsSpeed = 0
+    local cachedBallisticsGravity = 0
+
     local function detectBallistics()
         local speed = Aiming.Config.ProjectileSpeed or 0
         local gravity = Aiming.Config.GravityDrop or 0
@@ -232,6 +247,9 @@ return function(Ryn)
         end
         if speed > 0 and gravity > 0 then
             return speed, gravity
+        end
+        if frameCounter > 0 and cachedBallisticsFrame == frameCounter then
+            return cachedBallisticsSpeed, cachedBallisticsGravity
         end
 
         local weaponName = getEquippedWeaponName()
@@ -291,6 +309,9 @@ return function(Ryn)
             end
         end
 
+        cachedBallisticsFrame = frameCounter
+        cachedBallisticsSpeed = speed
+        cachedBallisticsGravity = gravity
         return speed, gravity
     end
 
@@ -302,20 +323,17 @@ return function(Ryn)
         if direction.Magnitude <= 0.001 then
             return true
         end
-        local params = RaycastParams.new()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-        params.IgnoreWater = true
-        local excludes = {}
+        table.clear(visExcludes)
         if LocalPlayer and LocalPlayer.Character then
-            table.insert(excludes, LocalPlayer.Character)
+            table.insert(visExcludes, LocalPlayer.Character)
         end
         local vm = workspace:FindFirstChild("ViewModels")
         if vm then
-            table.insert(excludes, vm)
+            table.insert(visExcludes, vm)
         end
-        params.FilterDescendantsInstances = excludes
+        visRayParams.FilterDescendantsInstances = visExcludes
 
-        local result = workspace:Raycast(origin, direction, params)
+        local result = workspace:Raycast(origin, direction, visRayParams)
         if not result then
             return true
         end
@@ -636,10 +654,17 @@ return function(Ryn)
         return math.clamp(1 - math.exp(-smoothSpeed * math.max(dt, 1 / 240)), 0.01, 1)
     end
 
-    local function resetFlick()
-        Aiming._FlickState.phase = "idle"
-        Aiming._FlickState.savedCFrame = nil
-        Aiming._FlickState.timer = 0
+    local function resetFlick(cam)
+        local fs = Aiming._FlickState
+        if fs.phase == "snapped" and fs.savedCFrame then
+            local c = cam or getCamera()
+            if c then
+                c.CFrame = fs.savedCFrame
+            end
+        end
+        fs.phase = "idle"
+        fs.savedCFrame = nil
+        fs.timer = 0
     end
 
     local function resetBezier()
@@ -737,21 +762,18 @@ return function(Ryn)
         if now - (Aiming._LastTriggerTime or 0) < delaySec then
             return
         end
-        local params = RaycastParams.new()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-        params.IgnoreWater = true
-        local excludes = {}
+        table.clear(trigExcludes)
         if LocalPlayer and LocalPlayer.Character then
-            table.insert(excludes, LocalPlayer.Character)
+            table.insert(trigExcludes, LocalPlayer.Character)
         end
         local vm = workspace:FindFirstChild("ViewModels")
         if vm then
-            table.insert(excludes, vm)
+            table.insert(trigExcludes, vm)
         end
-        params.FilterDescendantsInstances = excludes
+        trigRayParams.FilterDescendantsInstances = trigExcludes
 
         local range = tonumber(Aiming.Config.TriggerbotRange) or 500
-        local result = workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * range, params)
+        local result = workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * range, trigRayParams)
         if not result or not result.Instance then
             return
         end
@@ -789,6 +811,7 @@ return function(Ryn)
             return
         end
 
+        frameCounter += 1
         local cam = getCamera()
         runTriggerbot(cam)
 
@@ -815,7 +838,7 @@ return function(Ryn)
             Aiming._StickyPlayer = nil
             updateSnapline(false)
             clearState()
-            resetFlick()
+            resetFlick(cam)
             resetBezier()
             return
         end
@@ -824,7 +847,7 @@ return function(Ryn)
         if not targetPlayer or not targetPart then
             updateSnapline(false)
             clearState()
-            resetFlick()
+            resetFlick(cam)
             resetBezier()
             return
         end
@@ -872,6 +895,11 @@ return function(Ryn)
         end
         self:Stop()
         self._Destroyed = true
+        if self._HookInstalled and self._OrigNamecall and typeof(hookmetamethod) == "function" then
+            pcall(hookmetamethod, game, "__namecall", self._OrigNamecall)
+            self._HookInstalled = false
+            self._OrigNamecall = nil
+        end
         if self._FOVDrawing then
             pcall(function() self._FOVDrawing:Remove() end)
             self._FOVDrawing = nil

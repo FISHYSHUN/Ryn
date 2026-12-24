@@ -171,6 +171,7 @@ return function(Ryn)
     end
 
     function Ryn:RecordControlUse(key)
+        if self._SuppressRecordUse then return end
         local meta = key and self._ControlMeta[key]
         if not meta then return end
         meta.Uses = (meta.Uses or 0) + 1
@@ -389,31 +390,38 @@ return function(Ryn)
             ColorObj:Set(col)
         end
 
+        local function updateSVFromMouse()
+            local pos = UserInputService:GetMouseLocation()
+            s = math.clamp((pos.X - svCanvas.AbsolutePosition.X) / math.max(1, svCanvas.AbsoluteSize.X), 0, 1)
+            v = 1 - math.clamp((pos.Y - svCanvas.AbsolutePosition.Y) / math.max(1, svCanvas.AbsoluteSize.Y), 0, 1)
+            applyColor()
+        end
+
+        local function updateHueFromMouse()
+            local pos = UserInputService:GetMouseLocation()
+            h = math.clamp((pos.Y - hueBar.AbsolutePosition.Y) / math.max(1, hueBar.AbsoluteSize.Y), 0, 1)
+            applyColor()
+        end
+
         svCanvas.InputBegan:Connect(function(inp)
             if inp.UserInputType == Enum.UserInputType.MouseButton1 then
                 dragSV = true
-                s = math.clamp((inp.Position.X - svCanvas.AbsolutePosition.X) / svCanvas.AbsoluteSize.X, 0, 1)
-                v = 1 - math.clamp((inp.Position.Y - svCanvas.AbsolutePosition.Y) / svCanvas.AbsoluteSize.Y, 0, 1)
-                applyColor()
+                updateSVFromMouse()
             end
         end)
         hueBar.InputBegan:Connect(function(inp)
             if inp.UserInputType == Enum.UserInputType.MouseButton1 then
                 dragHue = true
-                h = math.clamp((inp.Position.Y - hueBar.AbsolutePosition.Y) / hueBar.AbsoluteSize.Y, 0, 1)
-                applyColor()
+                updateHueFromMouse()
             end
         end)
 
         local moveConn = track(UserInputService.InputChanged:Connect(function(inp)
             if inp.UserInputType == Enum.UserInputType.MouseMovement then
                 if dragSV then
-                    s = math.clamp((inp.Position.X - svCanvas.AbsolutePosition.X) / svCanvas.AbsoluteSize.X, 0, 1)
-                    v = 1 - math.clamp((inp.Position.Y - svCanvas.AbsolutePosition.Y) / svCanvas.AbsoluteSize.Y, 0, 1)
-                    applyColor()
+                    updateSVFromMouse()
                 elseif dragHue then
-                    h = math.clamp((inp.Position.Y - hueBar.AbsolutePosition.Y) / hueBar.AbsoluteSize.Y, 0, 1)
-                    applyColor()
+                    updateHueFromMouse()
                 end
             end
         end))
@@ -678,7 +686,7 @@ return function(Ryn)
             bindTheme(btn, { TextColor3 = "Text" })
             attachTooltip(btn, btnCfg.Tooltip)
 
-            local controlKey = "btn:" .. bName
+            local controlKey = btnCfg.Flag or ("btn:" .. tostring(secName or "") .. ":" .. bName .. ":" .. tostring(#itemsHolder:GetChildren()))
             Ryn:RegisterControlMeta(controlKey, {
                 Name = bName,
                 Kind = "Button",
@@ -1110,7 +1118,12 @@ return function(Ryn)
                 Type = "Slider",
             }
 
+            local dragging = false
+
             local function roundStep(n)
+                if not step or step <= 0 then
+                    return math.clamp(n, minV, maxV)
+                end
                 local inv = 1 / step
                 return math.clamp(math.floor(n * inv + 0.5) / inv, minV, maxV)
             end
@@ -1125,9 +1138,13 @@ return function(Ryn)
                     valBox.Text = tostring(num) .. suffix
                 end
                 if not silent then
-                    Ryn:RecordControlUse(flag)
+                    if not dragging then
+                        Ryn:RecordControlUse(flag)
+                    end
                     task.spawn(cb, num)
-                    notifyBookmarkListeners()
+                    if not dragging then
+                        notifyBookmarkListeners()
+                    end
                 end
             end
 
@@ -1149,7 +1166,6 @@ return function(Ryn)
                 SliderObj:Set(SliderObj.Value + step)
             end)
 
-            local dragging = false
             local function updateFromMouse(x)
                 local rel = math.clamp((x - barBody.AbsolutePosition.X) / math.max(1, barBody.AbsoluteSize.X), 0, 1)
                 local raw = minV + (maxV - minV) * rel
@@ -1168,8 +1184,9 @@ return function(Ryn)
                 end
             end))
             track(UserInputService.InputEnded:Connect(function(input)
-                if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                if input.UserInputType == Enum.UserInputType.MouseButton1 and dragging then
                     dragging = false
+                    Ryn:RecordControlUse(flag)
                 end
             end))
 
@@ -1979,7 +1996,7 @@ return function(Ryn)
                 Position = UDim2.fromOffset(0, 18),
                 Size = UDim2.new(1, 0, 0, listHeight),
                 ZIndex = 15,
-            }, "OuterBorder", "InnerBorder", "Main")
+            }, "OuterBorder", "InnerBorder", "TabBar")
 
             local scroll = create("ScrollingFrame", {
                 BackgroundTransparency = 1,
@@ -2127,8 +2144,8 @@ return function(Ryn)
                     rowBtn.MouseButton1Click:Connect(function()
                         if meta.Invoke then
                             meta.Invoke()
-                        elseif Window and Window.OpenCommandBar then
-                            Window:OpenCommandBar(meta.Name .. " ")
+                        elseif Ryn._OpenCommandBar then
+                            Ryn._OpenCommandBar(meta.Name .. " ")
                         end
                     end)
                     rowBtn.InputBegan:Connect(function(input)
@@ -2141,11 +2158,19 @@ return function(Ryn)
                 end
             end
 
+            local refreshPending = false
             table.insert(Ryn._BookmarkListeners, function()
                 if not wrap or not wrap.Parent then
                     error("detached")
                 end
-                BookmarkObj:Refresh()
+                if refreshPending then return end
+                refreshPending = true
+                task.defer(function()
+                    refreshPending = false
+                    if wrap and wrap.Parent then
+                        BookmarkObj:Refresh()
+                    end
+                end)
             end)
 
             task.defer(function()
@@ -2536,6 +2561,7 @@ return function(Ryn)
             ZIndex = 10,
             BodyClips = true,
         }, "OuterBorder", "InnerBorder", "WindowBg")
+        winOuter.ClipsDescendants = true
         winBody.ClipsDescendants = true
         Window.Frame = winOuter
 
@@ -3584,6 +3610,10 @@ return function(Ryn)
                     searchBox:CaptureFocus()
                 end
             end)
+        end
+
+        Ryn._OpenCommandBar = function(initialText)
+            Window:OpenCommandBar(initialText)
         end
 
         track(UserInputService.InputBegan:Connect(function(input, gameProcessed)

@@ -27,6 +27,8 @@ return function(Ryn)
 
     local SpinAndHide = {}
     local connections = {}
+    local running = false
+    local interacting = false
 
     local function trackLocal(conn)
         if conn then
@@ -318,17 +320,15 @@ return function(Ryn)
         local gunAttr = char:GetAttribute("Gun")
         local shooterSlot = char:GetAttribute("ShooterSlot")
         local heldGun = char:FindFirstChild("HeldGun")
-        local tool = char:FindFirstChildOfClass("Tool")
         local roleAttr = player:GetAttribute("Role")
 
         local isShooter = (shooterSlot ~= nil)
             or (type(gunAttr) == "string" and gunAttr ~= "")
             or (heldGun ~= nil)
-            or (tool ~= nil)
             or (roleAttr == "SHOOTER")
 
         local gunName = (type(gunAttr) == "string" and gunAttr ~= "" and gunAttr)
-            or (tool and tool.Name)
+            or (heldGun and heldGun.Name)
             or "Gun"
 
         return isShooter, gunName
@@ -463,7 +463,6 @@ return function(Ryn)
                     FogEnd = Lighting.FogEnd,
                     Ambient = Lighting.Ambient,
                     OutdoorAmbient = Lighting.OutdoorAmbient,
-                    ClockTime = Lighting.ClockTime,
                 }
             end
             Lighting.Brightness = 2.5
@@ -504,6 +503,7 @@ return function(Ryn)
     end
 
     local function interactWithItem(item)
+        if interacting then return false end
         local char = LocalPlayer and LocalPlayer.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
         if not root or not item then return false end
@@ -511,8 +511,10 @@ return function(Ryn)
         local part = item:IsA("BasePart") and item or item:FindFirstChildWhichIsA("BasePart", true)
         if not part then return false end
 
+        interacting = true
         local oldCFrame = root.CFrame
         root.CFrame = part.CFrame + Vector3.new(0, 3, 0)
+        root.AssemblyLinearVelocity = Vector3.zero
         local prompt = item:FindFirstChildWhichIsA("ProximityPrompt", true)
         if prompt and typeof(fireproximityprompt) == "function" then
             task.delay(0.05, function()
@@ -522,7 +524,9 @@ return function(Ryn)
         task.delay(0.18, function()
             if root and root.Parent then
                 root.CFrame = oldCFrame
+                root.AssemblyLinearVelocity = Vector3.zero
             end
+            interacting = false
         end)
         return true
     end
@@ -608,6 +612,7 @@ return function(Ryn)
 
     local lastUpdate = 0
     local function onHeartbeat()
+        if not running or Ryn._Unloaded then return end
         local now = os.clock()
         if Config.AntiLightsOut then
             applyLighting()
@@ -684,7 +689,7 @@ return function(Ryn)
     end
 
     local function onRenderStepped()
-        if Ryn._Unloaded then return end
+        if not running or Ryn._Unloaded then return end
         if not (Config.ShooterESP or Config.SurvivorESP or Config.FloorGunESP or Config.MedkitAndReviveESP or Config.HidingESP) then
             if next(espObjects) ~= nil then
                 clearAllEsp()
@@ -764,16 +769,24 @@ return function(Ryn)
     function SpinAndHide:Set(key, val)
         if Config[key] ~= nil then
             Config[key] = val
-            self:Apply()
+            self:Apply(key)
         end
         return self
     end
 
-    function SpinAndHide:Apply()
-        applyAllPrompts()
-        applyGunFeel()
-        applySprintAndStamina()
-        applyLighting()
+    function SpinAndHide:Apply(changedKey)
+        if changedKey == nil or changedKey == "InstantInteract" then
+            applyAllPrompts()
+        end
+        if changedKey == nil or changedKey == "NoGunRecoil" or changedKey == "NoGunSpread" then
+            applyGunFeel()
+        end
+        if changedKey == nil or changedKey == "InfiniteStamina" or changedKey == "NoStaminaDebuffs" or changedKey == "SprintSpeedBoost" or changedKey == "SprintSpeed" then
+            applySprintAndStamina()
+        end
+        if changedKey == nil or changedKey == "AntiLightsOut" then
+            applyLighting()
+        end
         if not (Config.ShooterESP or Config.SurvivorESP or Config.FloorGunESP or Config.MedkitAndReviveESP or Config.HidingESP) then
             clearAllEsp()
         end
@@ -814,10 +827,12 @@ return function(Ryn)
     end
 
     function SpinAndHide:Start()
+        if running then return self end
+        running = true
         trackLocal(RunService.Heartbeat:Connect(onHeartbeat))
         trackLocal(RunService.RenderStepped:Connect(onRenderStepped))
         trackLocal(workspace.DescendantAdded:Connect(function(desc)
-            if Config.InstantInteract and desc:IsA("ProximityPrompt") then
+            if running and Config.InstantInteract and desc:IsA("ProximityPrompt") then
                 applyPrompt(desc)
             end
         end))
@@ -825,15 +840,18 @@ return function(Ryn)
     end
 
     function SpinAndHide:Stop()
-        clearAllEsp()
-    end
-
-    function SpinAndHide:Destroy()
-        self:RestoreAll()
+        running = false
         for _, conn in ipairs(connections) do
             pcall(function() conn:Disconnect() end)
         end
         table.clear(connections)
+        clearAllEsp()
+        return self
+    end
+
+    function SpinAndHide:Destroy()
+        self:Stop()
+        self:RestoreAll()
         if EspFolder and EspFolder.Parent then
             EspFolder:Destroy()
         end
@@ -842,7 +860,9 @@ return function(Ryn)
     local prevUnload = Ryn.Unload
     function Ryn:Unload(...)
         SpinAndHide:Destroy()
-        return prevUnload(self, ...)
+        if type(prevUnload) == "function" then
+            return prevUnload(self, ...)
+        end
     end
 
     Ryn.SpinAndHide = SpinAndHide

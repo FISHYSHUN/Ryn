@@ -40,25 +40,37 @@ return function(Ryn)
             return entries
         end
 
+        local inlineKeybinds = {}
+        for _, opt in pairs(options) do
+            if type(opt) == "table" and opt.Type == "Toggle" and type(opt.Keybind) == "table" then
+                inlineKeybinds[opt.Keybind] = true
+            end
+        end
+
         for flag, opt in pairs(options) do
             if type(opt) == "table" then
                 if opt.Type == "Keybind" then
-                    local keyName = formatKeyName(opt.Value)
-                    if keyName then
-                        table.insert(entries, {
-                            Key = keyName,
-                            Name = tostring(opt.Name or flag),
-                            Mode = tostring(opt.Mode or "Toggle"),
-                            Active = opt.Active ~= false,
-                        })
+                    if not inlineKeybinds[opt] then
+                        local keyName = formatKeyName(opt.Value)
+                        if keyName then
+                            table.insert(entries, {
+                                Key = keyName,
+                                Name = tostring(opt.Name or flag),
+                                Mode = tostring(opt.Mode or "Toggle"),
+                                Active = opt.Active ~= false,
+                            })
+                        end
                     end
                 elseif opt.Type == "Toggle" and opt.Keybind ~= nil then
-                    local keyName = formatKeyName(opt.Keybind)
+                    local kb = opt.Keybind
+                    local keyVal = type(kb) == "table" and kb.Value or kb
+                    local keyName = formatKeyName(keyVal)
                     if keyName then
+                        local mode = (type(kb) == "table" and kb.Mode) or opt.KeyMode or opt.Mode or "Toggle"
                         table.insert(entries, {
                             Key = keyName,
                             Name = tostring(opt.Name or flag),
-                            Mode = tostring(opt.KeyMode or opt.Mode or "Toggle"),
+                            Mode = tostring(mode),
                             Active = opt.Value == true,
                         })
                     end

@@ -67,7 +67,15 @@ return function(Ryn)
         bindTheme(label, { TextColor3 = "Text" })
 
         local fpsAccum, frames = 0, 0
-        local conn = track(RunService.RenderStepped:Connect(function(dt)
+        local conn
+        conn = track(RunService.RenderStepped:Connect(function(dt)
+            if not outer or not outer.Parent then
+                if conn then
+                    conn:Disconnect()
+                    conn = nil
+                end
+                return
+            end
             if not outer.Visible then return end
             fpsAccum += dt
             frames += 1
@@ -86,11 +94,18 @@ return function(Ryn)
 
         return {
             SetVisible = function(_, state)
-                outer.Visible = state
+                if outer and outer.Parent then
+                    outer.Visible = state
+                end
             end,
             Destroy = function()
-                if conn then conn:Disconnect() end
-                outer:Destroy()
+                if conn then
+                    conn:Disconnect()
+                    conn = nil
+                end
+                if outer and outer.Parent then
+                    outer:Destroy()
+                end
             end,
         }
     end

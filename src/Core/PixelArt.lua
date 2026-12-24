@@ -649,23 +649,6 @@ return function(Ryn)
             and typeof(buffer.writeu32) == "function"
             and typeof(bit32) == "table"
 
-        local caveImg, glowImg = nil, nil
-        if canEditable then
-            local ok1, img1 = pcall(function()
-                return AssetService:CreateEditableImage({ Size = Vector2.new(128, 128) })
-            end)
-            local ok2, img2 = pcall(function()
-                return AssetService:CreateEditableImage({ Size = Vector2.new(128, 128) })
-            end)
-            if ok1 and img1 and ok2 and img2 then
-                caveImg = img1
-                glowImg = img2
-            else
-                if ok1 and img1 then pcall(function() img1:Destroy() end) end
-                if ok2 and img2 then pcall(function() img2:Destroy() end) end
-            end
-        end
-
         local baseAlpha = 0.25
         local enabled = true
 

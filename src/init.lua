@@ -80,7 +80,11 @@ local function defaultLocalLoader(path)
     if not chunk then
         error("[Ryn] Failed to compile " .. resolved .. ": " .. tostring(err))
     end
-    return chunk()
+    local ok, result = pcall(chunk)
+    if not ok then
+        error("[Ryn] Failed to execute " .. resolved .. ": " .. tostring(result))
+    end
+    return result
 end
 
 local loadModule = type(customLoader) == "function" and customLoader or defaultLocalLoader
@@ -103,6 +107,7 @@ for _, mod in ipairs(GAME_MODULES) do
             error("[Ryn] Game module '" .. mod.Path .. "' must return a factory function(Ryn)")
         end
         factory(Ryn)
+        break
     end
 end
 

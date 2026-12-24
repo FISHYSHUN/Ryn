@@ -62,8 +62,12 @@ return function(Ryn)
         _Highlight = nil,
         _LastResult = nil,
         _CachedItemLibrary = nil,
-        _ItemLibChecked = false,
     }
+
+    local rayParams = RaycastParams.new()
+    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+    rayParams.IgnoreWater = true
+    local rayExcludes = {}
 
     local function getCamera()
         return workspace.CurrentCamera
@@ -124,8 +128,7 @@ return function(Ryn)
             return ballistics
         end
 
-        if not WeaponVisuals._ItemLibChecked then
-            WeaponVisuals._ItemLibChecked = true
+        if not WeaponVisuals._CachedItemLibrary then
             local rs = game:FindFirstChildOfClass("ReplicatedStorage")
             local mods = rs and rs:FindFirstChild("Modules")
             local libMod = mods and mods:FindFirstChild("ItemLibrary")
@@ -192,33 +195,30 @@ return function(Ryn)
         local origin = muzzleCF and muzzleCF.Position or cam.CFrame.Position
 
         local maxDist = math.max(1, self.Config.MaxDistance or 500)
-        local params = RaycastParams.new()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-        params.IgnoreWater = true
-        local excludes = {}
+        table.clear(rayExcludes)
         if character then
-            table.insert(excludes, character)
+            table.insert(rayExcludes, character)
         end
         local viewModels = workspace:FindFirstChild("ViewModels")
         if viewModels then
-            table.insert(excludes, viewModels)
+            table.insert(rayExcludes, viewModels)
         end
         if self._Folder3D then
-            table.insert(excludes, self._Folder3D)
+            table.insert(rayExcludes, self._Folder3D)
         end
-        params.FilterDescendantsInstances = excludes
+        rayParams.FilterDescendantsInstances = rayExcludes
 
         local direction
         if self.Config.DirectionMode == "Muzzle" and muzzleCF then
             direction = muzzleCF.LookVector
         else
-            local camRay = workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * maxDist, params)
+            local camRay = workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * maxDist, rayParams)
             local camTarget = camRay and camRay.Position or (cam.CFrame.Position + cam.CFrame.LookVector * maxDist)
             local delta = camTarget - origin
             direction = delta.Magnitude > 0.001 and delta.Unit or cam.CFrame.LookVector
         end
 
-        local rayResult = workspace:Raycast(origin, direction * maxDist, params)
+        local rayResult = workspace:Raycast(origin, direction * maxDist, rayParams)
         local endpoint = rayResult and rayResult.Position or (origin + direction * maxDist)
         local normal = rayResult and rayResult.Normal or -direction
         local distance = (endpoint - origin).Magnitude
@@ -449,10 +449,10 @@ return function(Ryn)
             end
         end
 
-        WeaponVisuals._UseDrawing = false
         if not RootGui or not RootGui.Parent then
             return
         end
+        WeaponVisuals._UseDrawing = false
 
         local container = create("Frame", {
             Name = "RynWeaponVisualsLayer",
@@ -660,6 +660,7 @@ return function(Ryn)
             p.billboard.Enabled = false
         end
 
+        hide2DVisuals()
         if cfg.ShowSpreadCone then
             ensure2DVisuals()
             local e2d = projectPoint(cam, data.Endpoint)
@@ -689,8 +690,6 @@ return function(Ryn)
                     WeaponVisuals._Gui.coneStroke.Color = cfg.ConeColor
                 end
             end
-        else
-            hide2DVisuals()
         end
     end
 
@@ -922,10 +921,14 @@ return function(Ryn)
     local prevUnload = Ryn.Unload
     function Ryn:Unload(...)
         WeaponVisuals:Destroy()
-        return prevUnload(self, ...)
+        if type(prevUnload) == "function" then
+            return prevUnload(self, ...)
+        end
     end
 
     Ryn.WeaponVisuals = WeaponVisuals
-    WeaponVisuals:Start()
+    if WeaponVisuals.Config.Enabled then
+        WeaponVisuals:Start()
+    end
     return WeaponVisuals
 end
