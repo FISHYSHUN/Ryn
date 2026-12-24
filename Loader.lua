@@ -30,11 +30,17 @@
 ]]
 
 local Overrides = ...
+if type(Overrides) ~= "table" and type(getgenv) == "function" then
+    local g = getgenv()
+    if type(g) == "table" and type(g.RynConfig) == "table" then
+        Overrides = g.RynConfig
+    end
+end
 
 local Config = {
     RepoOwner = "FISHYSHUN",
     RepoName = "Ryn",
-    Branch = "main",
+    Branch = "main", -- Use "Latest" to auto-resolve latest main commit SHA (uncached)
     PreferLocal = false, -- Set true to check local workspace via isfile/readfile before GitHub
     UseCache = true,     -- Caches compiled module factories in memory
     Demo = false,        -- Set true to automatically fetch and run examples/Example.lua
@@ -138,8 +144,7 @@ local function isValidBody(body)
     return type(body) == "string" and #body > 0 and body:sub(1, 14) ~= "404: Not Found"
 end
 
-local function tryHttpGet(path)
-    local url = buildRawUrl(path)
+local function tryHttpGetUrl(url)
     local errors = {}
 
     -- 1. game:HttpGet / game:HttpGetAsync
@@ -187,6 +192,23 @@ local function tryHttpGet(path)
         return false, "No supported HTTP client found for " .. url
     end
     return false, "All HTTP methods failed for " .. url .. " (" .. table.concat(errors, "; ") .. ")"
+end
+
+local function tryHttpGet(path)
+    return tryHttpGetUrl(buildRawUrl(path))
+end
+
+if string.lower(tostring(Config.Branch or "")) == "latest" then
+    Config.UseCache = false
+    local apiUrl = string.format(
+        "https://api.github.com/repos/%s/%s/commits/main?t=%s",
+        Config.RepoOwner,
+        Config.RepoName,
+        CacheBuster
+    )
+    local okApi, apiBody = tryHttpGetUrl(apiUrl)
+    local sha = okApi and type(apiBody) == "string" and apiBody:match('"sha"%s*:%s*"([0-9a-f]+)"')
+    Config.Branch = sha or "main"
 end
 
 local function fetchSource(path)

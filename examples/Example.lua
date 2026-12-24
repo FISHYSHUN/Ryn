@@ -15,6 +15,14 @@ local Ryn = PreloadedRyn
 if not Ryn then
     local cfg = (type(getgenv) == "function" and getgenv().RynConfig) or nil
     local branch = (type(cfg) == "table" and cfg.Branch) or "main"
+    if string.lower(tostring(branch)) == "latest" then
+        local okApi, apiBody = pcall(function()
+            return game:HttpGet("https://api.github.com/repos/FISHYSHUN/Ryn/commits/main?t=" .. tostring(os.time()))
+        end)
+        local sha = okApi and type(apiBody) == "string" and apiBody:match('"sha"%s*:%s*"([0-9a-f]+)"')
+        branch = sha or "main"
+        cfg = { Branch = branch, UseCache = false }
+    end
     local ok, res = pcall(function()
         return loadstring(game:HttpGet(
             "https://raw.githubusercontent.com/FISHYSHUN/Ryn/" .. branch .. "/Loader.lua"
