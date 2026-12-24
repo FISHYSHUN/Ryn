@@ -212,7 +212,12 @@ if string.lower(tostring(Config.Branch or "")) == "latest" then
     Config.Branch = sha or "main"
 end
 
+local PrefetchedSources = {}
+
 local function fetchSource(path)
+    if PrefetchedSources[path] ~= nil then
+        return PrefetchedSources[path]
+    end
     if Config.PreferLocal then
         local localOk, localSource = tryReadLocal(path)
         if localOk then
@@ -233,6 +238,42 @@ local function fetchSource(path)
     end
 
     failWithWarn("Failed to fetch '" .. path .. "': " .. tostring(httpResult))
+end
+
+-- Parallel prefetch all required modules in 1 network wave for fast boot
+do
+    local toFetch = { "src/init.lua" }
+    for _, p in ipairs(MODULE_ORDER) do
+        table.insert(toFetch, p)
+    end
+    local gid = game and game.GameId or 0
+    local pid = game and game.PlaceId or 0
+    for _, gm in ipairs(GAME_MODULES) do
+        if (gm.GameIds and gm.GameIds[gid]) or (gm.PlaceIds and gm.PlaceIds[pid]) then
+            table.insert(toFetch, gm.Path)
+            break
+        end
+    end
+    if Config.Demo then
+        table.insert(toFetch, "examples/Example.lua")
+    end
+
+    if not Config.PreferLocal and typeof(task) == "table" and typeof(task.spawn) == "function" then
+        local remaining = #toFetch
+        for _, p in ipairs(toFetch) do
+            task.spawn(function()
+                local ok, src = pcall(fetchSource, p)
+                if ok and type(src) == "string" then
+                    PrefetchedSources[p] = src
+                end
+                remaining = remaining - 1
+            end)
+        end
+        local waitStart = os.clock()
+        while remaining > 0 and (os.clock() - waitStart) < 12 do
+            task.wait()
+        end
+    end
 end
 
 local function loadModule(path)

@@ -762,17 +762,18 @@ return function(Ryn)
 
             -- Bake 14 keyframe EditableImages once: slow expanding & receding radial white light
             local frames = {}
+            local frames = {}
             local frameContents = {}
-            local allOk = true
+            local destroyed = false
 
-            for f = 1, FRAME_COUNT do
+            local function bakeFrame(f)
+                if destroyed then return false end
                 local okF, imgF = pcall(function()
                     return AssetService:CreateEditableImage({ Size = Vector2.new(W, H) })
                 end)
                 if not okF or not imgF then
-                    allOk = false
                     if okF and imgF then pcall(function() imgF:Destroy() end) end
-                    break
+                    return false
                 end
 
                 local t = (f - 1) / (FRAME_COUNT - 1) -- 0 = tight low glow, 1 = wide high glow
@@ -819,16 +820,28 @@ return function(Ryn)
 
                 imgF:WritePixelsBuffer(Vector2.zero, Vector2.new(W, H), buf)
                 local okC, content = pcall(Content.fromObject, imgF)
-                if not okC then
-                    allOk = false
+                if not okC or destroyed then
                     pcall(function() imgF:Destroy() end)
-                    break
+                    return false
                 end
                 frames[f] = imgF
                 frameContents[f] = content
+                return true
             end
 
-            if allOk and #frames == FRAME_COUNT then
+            -- Bake only frame 1 synchronously for instant window boot; bake 2..14 lazily
+            local allOk = bakeFrame(1)
+            if allOk then
+                task.spawn(function()
+                    for f = 2, FRAME_COUNT do
+                        if destroyed or not bgContainer.Parent then break end
+                        task.wait()
+                        bakeFrame(f)
+                    end
+                end)
+            end
+
+            if allOk then
                 local caveLabel = create("ImageLabel", {
                     Name = "CaveLayer",
                     BackgroundTransparency = 1,
@@ -877,7 +890,7 @@ return function(Ryn)
                     moteAccum += dt
                     local wave = 0.5 - 0.5 * math.cos(timeAcc * (2 * math.pi / cycleSec))
                     local idx = math.clamp(math.floor(wave * (FRAME_COUNT - 1) + 0.5) + 1, 1, FRAME_COUNT)
-                    if idx ~= lastIdx then
+                    if idx ~= lastIdx and frameContents[idx] then
                         lastIdx = idx
                         caveLabel.ImageContent = frameContents[idx]
                     end
@@ -908,6 +921,7 @@ return function(Ryn)
                         caveLabel.ImageTransparency = baseAlpha
                     end,
                     Destroy = function()
+                        destroyed = true
                         if conn then
                             conn:Disconnect()
                             conn = nil
