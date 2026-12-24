@@ -12,14 +12,29 @@ A pixel-art, browser-tabbed Roblox Luau UI library designed for client-side exec
 - **Overlay Popups**: Dropdowns and HSV ColorPickers render in a top-level `OverlayLayer` so they never clip inside scrolling sections.
 - **Potassium Ready**: Uses `cloneref`, `gethui()`, `protectgui`, `getgenv().__RYN_INSTANCE` auto-cleanup on re-execute, and `writefile`/`readfile` JSON config persistence.
 
-## Quick Start
+## How to Execute
 
-### Option 1: GitHub Loader (`Loader.lua` — Recommended)
+### 1. Run Full Showcase (`Demo = true`)
 
 ```lua
-local Ryn = loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
-))()
+-- Standard main branch
+loadstring(game:HttpGet("https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"))({
+    Demo = true,
+})
+
+-- Always pull the newest uncached commit automatically
+loadstring(game:HttpGet("https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"))({
+    Branch = "Latest",
+    Demo = true,
+})
+```
+
+### 2. Library Only (Build Your Own UI)
+
+```lua
+local Ryn = loadstring(game:HttpGet("https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"))({
+    Branch = "Latest",
+})
 
 local Window = Ryn:CreateWindow({
     Title = "RYN",
@@ -27,8 +42,8 @@ local Window = Ryn:CreateWindow({
     ToggleKey = Enum.KeyCode.Delete,
 })
 
-local MainTab = Window:AddTab({ Name = "Home", Icon = "Home" })
-local Sec = MainTab:AddSection({ Name = "General", Side = "Left" })
+local HomeTab = Window:AddTab({ Name = "Home", Icon = "Home" })
+local Sec = HomeTab:AddSection({ Name = "General", Side = "Left" })
 
 Sec:AddToggle({
     Name = "Example Toggle",
@@ -40,49 +55,148 @@ Sec:AddToggle({
 })
 ```
 
-### Option 2: Run the Built-in Demo Showcase
-
-Run `Loader.lua` with `Demo = true` to load Ryn and launch [examples/Example.lua](examples/Example.lua) automatically:
+### 3. Local Potassium Workspace
 
 ```lua
-loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
-))({ Demo = true })
-```
+-- Checks local workspace files first, falls back to GitHub
+local Ryn = loadstring(readfile("Loader.lua"))({ PreferLocal = true, Demo = true })
 
-Or execute [examples/Example.lua](examples/Example.lua) directly:
-
-```lua
-loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/examples/Example.lua"
-))()
-```
-
-You can also pass runtime overrides to `Loader.lua` without editing the file:
-
-```lua
-local Ryn = loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
-))({
-    RepoOwner = "FISHYSHUN",
-    RepoName = "Ryn",
-    Branch = "main",
-    PreferLocal = false,
-    Demo = false,
-})
-```
-
-### Option 3: Local Potassium Workspace
-
-```lua
--- Uses Loader.lua (checks local workspace files first, falls back to GitHub)
-local Ryn = loadstring(readfile("Loader.lua"))({ PreferLocal = true })
-
--- Or load directly via src/init.lua when all src/ files are in your workspace
+-- Or load directly via src/init.lua when all src/ files are in workspace
 local Ryn = loadstring(readfile("src/init.lua"))()
 ```
 
-See [examples/Example.lua](examples/Example.lua) for a full demonstration of every control, watermark, notification, theme switcher, and config manager.
+---
+
+## Feature Tree
+
+```text
+Ryn (Delete = Toggle Menu | ; = Command Palette)
+├── Home
+│   ├── Session Status
+│   │   ├── Watermark Toggle (Live FPS & Ping)
+│   │   ├── Keybind List Toggle
+│   │   └── Core Status & Warmup Progress
+│   └── Bookmarked & Most Used
+│       ├── Right-click any control anywhere to Pin / Unpin
+│       ├── Tracks most-used controls automatically
+│       ├── Left-click row to Toggle / Run / Open in Command Palette
+│       └── Right-click row to Remove, or [Clear] all
+│
+├── Combat
+│   ├── Aiming
+│   │   ├── Styles: Camera, Mouse, Silent, Flick, Bezier
+│   │   ├── Target Part (Head, UpperTorso, HumanoidRootPart, Nearest)
+│   │   ├── Bone Priority Fallback (Head -> Torso when occluded)
+│   │   ├── Priority (Crosshair, Distance, Health)
+│   │   ├── FOV Circle (Size, Color, Show/Hide) & Snapline
+│   │   ├── Smoothness, Prediction & Auto-Ballistics
+│   │   ├── Team Check, Wall Check & ForceField Check
+│   │   ├── Sticky Target + Sticky Break Margin
+│   │   ├── Silent Raycast Hook + Silent Hit Chance (1-100%)
+│   │   └── Triggerbot (Delay ms, Range)
+│   └── Weapon Raycast
+│       ├── Clean 3D Hairline Raycast & Distance Billboard
+│       ├── Trajectory / Gravity Drop Calculation
+│       ├── Direction Modes (Muzzle / Camera)
+│       ├── Origin & Endpoint Markers, Target Highlight
+│       ├── Spread Cone Ring & Ricochet Reflection
+│       └── Shot Tracer Beams
+│
+├── Visuals
+│   ├── Player ESP
+│   │   ├── 2D Box ESP (Corner / Full, Filled, Thickness)
+│   │   ├── Visibility Check Tint (Visible / Hidden colors)
+│   │   ├── Name, Distance, Weapon & Speed [st/s] Tags
+│   │   ├── Head Dot & Health Bar ESP
+│   │   ├── Tracers (Bottom / Center / Mouse)
+│   │   ├── Look-Direction Raycast Line
+│   │   ├── Skeleton ESP (R15 & R6)
+│   │   ├── Chams (Highlight, AlwaysOnTop / Occluded)
+│   │   └── Out-of-FOV Threat Arrows
+│   └── World & Camera
+│       ├── Fullbright & World Ambience (Brightness, ClockTime)
+│       ├── No Fog & Fog Override (Custom Fog End & Color)
+│       ├── Camera FOV Override
+│       ├── Crosshair Overlay
+│       ├── No-Clip Camera (Invisicam) & Unlock Max Zoom (400)
+│       └── Local PointLight Aura
+│
+├── Movement
+│   ├── Locomotion
+│   │   ├── WalkSpeed Override & CFrame Speed Strafe
+│   │   ├── Dash / Slide Boost (Keybind & Power)
+│   │   ├── JumpPower Override & Infinite Jump
+│   │   └── Camera-Relative Fly (with Speed)
+│   └── Physics & Exploits
+│       ├── Noclip
+│       ├── CS:GO Air-Strafe BunnyHop (overrides Roblox movement, builds strafe momentum)
+│       ├── Low-Gravity, Spider / Wall-Climb & Air Swim
+│       ├── Anti-Knockback Clamp & No Fall Damage
+│       ├── Click-to-Teleport, SpinBot (Spin / Jitter) & Anti-Void Recovery
+│       ├── Desync Ghost Marker
+│       ├── Waypoints (Save / Teleport)
+│       └── Sky Platform (Spawn / Remove)
+│
+├── Utility
+│   ├── Combat & Target Helpers
+│   │   ├── Hitbox Expander (Part, Size, Team Check)
+│   │   ├── Rapid Fire / Tool Cooldown Modifier
+│   │   └── Target Player Selector (Spectate, Teleport)
+│   └── Client, Tool & Player Misc
+│       ├── Anti-AFK & FPS Booster
+│       ├── Tool Reach, Auto-Use Tool & Auto-Equip Tool
+│       ├── Follow Selected Player (with Distance)
+│       ├── Anti-Sit & Walk Fling
+│       ├── Auto Clicker (1-30 CPS) & Auto Respawn
+│       ├── Chat Keyword Alert (TextChatService + Chatted fallback)
+│       └── Instant Proximity Prompt
+│
+├── Servers
+│   ├── Quick Actions
+│   │   ├── Rejoin Current Server
+│   │   ├── Join Lowest Ping Server
+│   │   ├── Server Hop (Low Pop)
+│   │   └── Copy Join Script
+│   └── Server Browser
+│       ├── 8-Region Filter (NA-East, NA-West, EU-West, EU-Central, AP-East, AP-South, SA-East, OC-Sydney)
+│       └── Lazy-Load Pagination (8 servers initially, +8 on scroll)
+│
+├── Builder (Minecraft-Style Freebuild & Mass Build)
+│   ├── Tools: Place, Break, Line, Wall, Floor, Box, HollowBox, Sphere, Stack, Paint
+│   ├── Grid Snapping (2-12 studs) & Live Ghost / Region Preview
+│   ├── Material Presets (Stone, Wood, Dirt, Grass, Glass, Obsidian, Brick, Neon)
+│   ├── Equippable Backpack Hotbar Tools (Give / Remove)
+│   └── Undo / Redo History & Clear All
+│
+├── Settings
+│   ├── UI Layout & Controls
+│   │   ├── Unload Ryn UI (full cleanup & state restore)
+│   │   ├── Game Audio Slider (0-100%, ignores VoiceChat)
+│   │   ├── Unbind All Keybinds
+│   │   ├── Window Transparency & Reset Layout
+│   │   ├── Menu Toggle Key (default Delete)
+│   │   └── Command Palette Key (default ; | OLED cave-water bar, ease-back animation)
+│   ├── Notifications
+│   │   └── Enable / Test / Clear Toasts
+│   └── Config Manager
+│       └── Save / Load / Delete / List JSON Configs + Set AutoLoad (_autoload.txt)
+│
+└── Game-Specific Modules (Auto-loaded by GameId / PlaceId)
+    ├── Arsenal
+    │   ├── Bullet Mods (No Spread, No Recoil, Multi-Bullet, Max Range, Infinite Ammo)
+    │   ├── Force Headshot (HitPart Remote Hook) & Fast Projectiles (No Drop)
+    │   ├── Weapon & View (Rapid Fire, Full Auto, Instant Reload/Equip, No Slowdown, Third Person)
+    │   └── Custom Bullet Types & Visual Projectile Tracers
+    ├── RIVALS
+    │   ├── Hitbox Expander (Head/Body Scale, Hitbox Transparency, Team Check)
+    │   ├── No Camera Recoil (ItemLibrary) & RIVALS TriggerBot
+    │   └── Always Sprint, Slide Boost & Slide-Jump Momentum
+    └── Spin & Hide
+        ├── Role & Item ESP (Shooter, Survivor, Floor Guns, Medkits, Revive & Hiding Spots)
+        ├── Shooter-Distance Safety Ranking ([SAFE] / [MED] / [DANGER]) & Proximity Alert
+        ├── Stamina & Sprint (Infinite Stamina, Remove Debuffs, Sprint Boost)
+        └── Gun & Prompts (No Recoil/Spread, Instant Interact, Auto Doors/Revive/Medkit, Anti-Blind, Anti-LightsOut)
+```
 
 ## Modular Project Layout
 
@@ -110,11 +224,12 @@ Ryn/
         ├── Aiming.lua          # Ryn.Aiming (Camera, Mouse, Silent, Flick, Bezier + FOV/prediction)
         ├── WeaponVisuals.lua   # Ryn.WeaponVisuals (CleanMode hairline 3D raycast, BillboardGui distance, shot tracers)
         ├── Visuals.lua         # Ryn.Visuals (Box/Name/Health/Tracers/Skeleton/Chams/OOF/World)
-        ├── Movement.lua        # Ryn.Movement (WalkSpeed/Jump/Fly/Noclip/BHop/ClickTP/Spin/AntiVoid)
-        ├── Utility.lua         # Ryn.Utility (TriggerBot/Hitbox/RapidFire/Spectate/TP/AFK/Hop/FPS)
-        ├── Arsenal.lua         # Ryn.Arsenal (Game-gated: Weapon Value mods + State InfiniteAmmo/ThirdPerson)
-        ├── Rivals.lua          # Ryn.Rivals (Game-gated: HitboxExpander, NoCameraRecoil, TriggerBot, Sprint/Slide)
-        └── SpinAndHide.lua     # Ryn.SpinAndHide (Game-gated: Shooter/Gun/Medkit ESP, InstantInteract, GunFeel, AntiLightsOut)
+        ├── Movement.lua        # Ryn.Movement (WalkSpeed/Fly/Noclip/CS:GO Bhop/Spider/AirSwim/Waypoints)
+        ├── Utility.lua         # Ryn.Utility (Hitbox/ServerBrowser/AutoClicker/ChatAlert/GameVolume)
+        ├── Builder.lua         # Ryn.Builder (Minecraft-style freebuild, mass build, hotbar tools, undo/redo)
+        ├── Arsenal.lua         # Ryn.Arsenal (Game-gated: Weapon mods, HitPart ForceHeadshot, FastProjectiles)
+        ├── Rivals.lua          # Ryn.Rivals (Game-gated: HitboxExpander, NoCameraRecoil, TriggerBot, Slide/SlideJump)
+        └── SpinAndHide.lua     # Ryn.SpinAndHide (Game-gated: Role/Safety ESP, ShooterAlert, Stamina, AutoInteract)
 ```
 
 ## Potassium Setup
