@@ -1667,6 +1667,124 @@ ServerListSec:AddServerBrowser({
     PageSize = 8,
 })
 
+local BuilderTab = Window:AddTab({ Name = "Builder", Icon = "Folder" })
+BuilderTab:Close()
+local BuildLeft = BuilderTab:AddSection({ Name = "Freebuild & Mass Tools", Side = "Left" })
+BuildLeft:AddToggle({
+    Name = "Enable Freebuild",
+    Flag = "BuilderEnabled",
+    Default = false,
+    Callback = function(v)
+        Ryn.Builder:Set("Enabled", v)
+    end,
+})
+BuildLeft:AddDropdown({
+    Name = "Build Tool Mode",
+    Flag = "BuilderToolMode",
+    Values = Ryn.Builder.ToolModes,
+    Default = "Place",
+    Callback = function(v)
+        Ryn.Builder:Set("ToolMode", v)
+    end,
+})
+BuildLeft:AddDropdown({
+    Name = "Block Material",
+    Flag = "BuilderPreset",
+    Values = Ryn.Builder.Presets,
+    Default = "Stone",
+    Callback = function(v)
+        Ryn.Builder:Set("MaterialPreset", v)
+    end,
+})
+BuildLeft:AddSlider({
+    Name = "Block Grid Size",
+    Flag = "BuilderBlockSize",
+    Min = 2,
+    Max = 12,
+    Increment = 1,
+    Suffix = "st",
+    Default = 4,
+    Callback = function(v)
+        Ryn.Builder:Set("BlockSize", v)
+    end,
+})
+BuildLeft:AddSlider({
+    Name = "Sphere Brush Radius",
+    Flag = "BuilderBrushRadius",
+    Min = 1,
+    Max = 8,
+    Increment = 1,
+    Default = 3,
+    Callback = function(v)
+        Ryn.Builder:Set("BrushRadius", v)
+    end,
+})
+BuildLeft:AddSlider({
+    Name = "Stack Count",
+    Flag = "BuilderStackCount",
+    Min = 1,
+    Max = 25,
+    Increment = 1,
+    Default = 5,
+    Callback = function(v)
+        Ryn.Builder:Set("StackCount", v)
+    end,
+})
+BuildLeft:AddToggle({
+    Name = "Block Collision",
+    Flag = "BuilderCollide",
+    Default = true,
+    Callback = function(v)
+        Ryn.Builder:Set("CanCollide", v)
+    end,
+})
+
+local BuildRight = BuilderTab:AddSection({ Name = "Hotbar Tools & History", Side = "Right" })
+BuildRight:AddButton({
+    Name = "Give Build Tools (Hotbar)",
+    Callback = function()
+        if Ryn.Builder:GiveTools() then
+            Ryn:Notify({ Title = "Builder", Content = "Added 6 Minecraft build tools to Backpack.", Type = "Success", Duration = 2.5 })
+        end
+    end,
+})
+BuildRight:AddButton({
+    Name = "Remove Build Tools",
+    Callback = function()
+        Ryn.Builder:RemoveTools()
+        Ryn:Notify({ Title = "Builder", Content = "Removed build tools.", Type = "Info", Duration = 2 })
+    end,
+})
+BuildRight:AddButton({
+    Name = "Undo Last Build",
+    Callback = function()
+        if not Ryn.Builder:Undo() then
+            Ryn:Notify({ Title = "Builder", Content = "Nothing to undo.", Type = "Warning", Duration = 1.5 })
+        end
+    end,
+})
+BuildRight:AddButton({
+    Name = "Redo Build",
+    Callback = function()
+        if not Ryn.Builder:Redo() then
+            Ryn:Notify({ Title = "Builder", Content = "Nothing to redo.", Type = "Warning", Duration = 1.5 })
+        end
+    end,
+})
+BuildRight:AddButton({
+    Name = "Cancel 2-Point Anchor",
+    Callback = function()
+        Ryn.Builder:CancelAnchor()
+    end,
+})
+BuildRight:AddButton({
+    Name = "Clear All Blocks",
+    Callback = function()
+        Ryn.Builder:ClearAll()
+        Ryn:Notify({ Title = "Builder", Content = "Cleared all placed blocks (Undo available).", Type = "Info", Duration = 2 })
+    end,
+})
+
 local ConfigSec = SettingsTab:AddSection({ Name = "Config Manager", Side = "Right" })
 ConfigSec:AddInput({
     Name = "Config Name",

@@ -42,6 +42,7 @@ local MODULE_ORDER = {
     "src/Features/Visuals.lua",
     "src/Features/Movement.lua",
     "src/Features/Utility.lua",
+    "src/Features/Builder.lua",
 }
 
 local GAME_MODULES = {
