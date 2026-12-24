@@ -3347,7 +3347,7 @@ return function(Ryn)
             closeActivePopup()
             cmdPaletteOpen = true
 
-            local targetW, targetH = 460, 82
+            local targetW, targetH = 380, 54
             local oledBox = create("Frame", {
                 Name = "RynCommandBar",
                 AnchorPoint = Vector2.new(0.5, 1),
@@ -3438,8 +3438,8 @@ return function(Ryn)
             local searchBox = create("TextBox", {
                 BackgroundTransparency = 1,
                 BorderSizePixel = 0,
-                Position = UDim2.fromOffset(10, 4),
-                Size = UDim2.new(1, -20, 0, 22),
+                Position = UDim2.fromOffset(10, 3),
+                Size = UDim2.new(1, -20, 0, 20),
                 Font = MONO_FONT,
                 PlaceholderText = "cmd <number|boolean>  (e.g. walkspeed 50, fly true)",
                 PlaceholderColor3 = Color3.fromRGB(130, 145, 165),
@@ -3453,7 +3453,7 @@ return function(Ryn)
 
             local divider = create("Frame", {
                 BorderSizePixel = 0,
-                Position = UDim2.fromOffset(16, 28),
+                Position = UDim2.fromOffset(16, 25),
                 Size = UDim2.new(1, -32, 0, 1),
                 BackgroundColor3 = Color3.fromRGB(255, 255, 255),
                 BackgroundTransparency = 0.72,
@@ -3463,8 +3463,8 @@ return function(Ryn)
             local listScroll = create("ScrollingFrame", {
                 BackgroundTransparency = 1,
                 BorderSizePixel = 0,
-                Position = UDim2.fromOffset(10, 32),
-                Size = UDim2.new(1, -20, 0, 46),
+                Position = UDim2.fromOffset(10, 28),
+                Size = UDim2.new(1, -20, 0, 22),
                 CanvasSize = UDim2.new(0, 0, 0, 0),
                 AutomaticCanvasSize = Enum.AutomaticSize.Y,
                 ScrollBarThickness = 2,
