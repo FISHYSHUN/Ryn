@@ -13,10 +13,12 @@ local PreloadedRyn = ...
 
 local Ryn = PreloadedRyn
 if not Ryn then
+    local cfg = (type(getgenv) == "function" and getgenv().RynConfig) or nil
+    local branch = (type(cfg) == "table" and cfg.Branch) or "main"
     local ok, res = pcall(function()
         return loadstring(game:HttpGet(
-            "https://raw.githubusercontent.com/FISHYSHUN/Ryn/main/Loader.lua"
-        ))()
+            "https://raw.githubusercontent.com/FISHYSHUN/Ryn/" .. branch .. "/Loader.lua"
+        ))(cfg)
     end)
     if not ok or not res then
         warn("[Ryn] Failed to load Ryn: " .. tostring(res))
