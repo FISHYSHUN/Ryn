@@ -29,6 +29,7 @@ return function(Ryn)
     local connections = {}
     local running = false
     local interacting = false
+    local lastShooterAlert = 0
 
     local function trackLocal(conn)
         if conn then
@@ -58,6 +59,8 @@ return function(Ryn)
         AutoMedkit = false,
         AutoMedkitHP = 70,
         AntiBlind = false,
+        ShooterAlertEnabled = false,
+        ShooterAlertDist = 35,
         ShooterColor = Color3.fromRGB(255, 78, 96),
         SurvivorColor = Color3.fromRGB(92, 230, 145),
         FloorGunColor = Color3.fromRGB(255, 205, 85),
@@ -701,9 +704,14 @@ return function(Ryn)
 
         -- Player Role ESP (Shooters vs Survivors)
         local activeSet = {}
+        local shooterPositions = {}
         for _, p in ipairs(Players:GetPlayers()) do
             if p ~= LocalPlayer and p.Character then
                 local isShooter, gunName = getPlayerRoleInfo(p)
+                local sRoot = p.Character:FindFirstChild("HumanoidRootPart") or p.Character.PrimaryPart
+                if isShooter and sRoot then
+                    table.insert(shooterPositions, sRoot.Position)
+                end
                 if isShooter and Config.ShooterESP then
                     activeSet[p.Character] = true
                     ensureEsp(p.Character, Config.ShooterColor, "[SHOOTER] " .. gunName, cam)
@@ -712,6 +720,49 @@ return function(Ryn)
                     ensureEsp(p.Character, Config.SurvivorColor, "[SURVIVOR]", cam)
                 end
             end
+        end
+
+        -- Shooter Proximity Alert
+        if Config.ShooterAlertEnabled and #shooterPositions > 0 then
+            local myChar = LocalPlayer and LocalPlayer.Character
+            local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar.PrimaryPart)
+            if myRoot then
+                local minDist = math.huge
+                for _, sp in ipairs(shooterPositions) do
+                    local d = (myRoot.Position - sp).Magnitude
+                    if d < minDist then minDist = d end
+                end
+                if minDist <= (Config.ShooterAlertDist or 35) and (os.clock() - lastShooterAlert) >= 3 then
+                    lastShooterAlert = os.clock()
+                    if Ryn.Notify then
+                        Ryn:Notify({
+                            Title = "Shooter Nearby!",
+                            Content = string.format("Shooter %.0f studs away!", minDist),
+                            Type = "Danger",
+                            Duration = 2,
+                        })
+                    end
+                end
+            end
+        end
+
+        local function getSafetyInfo(inst, defaultColor, defaultTag)
+            if #shooterPositions == 0 then
+                return defaultColor, defaultTag
+            end
+            local pos = inst:IsA("BasePart") and inst.Position or (inst:IsA("Model") and inst:GetPivot().Position)
+            if not pos then return defaultColor, defaultTag end
+            local minD = math.huge
+            for _, sp in ipairs(shooterPositions) do
+                local d = (pos - sp).Magnitude
+                if d < minD then minD = d end
+            end
+            if minD < 30 then
+                return Color3.fromRGB(255, 78, 96), (defaultTag and (defaultTag .. " [DANGER]") or "[HIDE: DANGER]")
+            elseif minD < 55 then
+                return Color3.fromRGB(255, 205, 85), (defaultTag and (defaultTag .. " [MED]") or "[HIDE: MED]")
+            end
+            return Color3.fromRGB(92, 230, 145), (defaultTag and (defaultTag .. " [SAFE]") or "[HIDE: SAFE]")
         end
 
         -- FloorGuns ESP
@@ -742,7 +793,8 @@ return function(Ryn)
                         local prompt = item:FindFirstChildWhichIsA("ProximityPrompt", true)
                         if prompt and prompt.Enabled then
                             activeSet[item] = true
-                            ensureEsp(item, Config.ReviveColor, "[REVIVE]", cam)
+                            local rCol, rTag = getSafetyInfo(item, Config.ReviveColor, "[REVIVE]")
+                            ensureEsp(item, rCol, rTag, cam)
                         end
                     end
                 end
@@ -753,7 +805,8 @@ return function(Ryn)
                 if hiding then
                     for _, item in ipairs(hiding:GetChildren()) do
                         activeSet[item] = true
-                        ensureEsp(item, Config.HidingColor, nil, cam)
+                        local hCol, hTag = getSafetyInfo(item, Config.HidingColor, nil)
+                        ensureEsp(item, hCol, hTag, cam)
                     end
                 end
             end

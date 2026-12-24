@@ -12,6 +12,7 @@ return function(Ryn)
     local Services = Ryn._Services
     local Players = Services.Players
     local RunService = Services.RunService
+    local UserInputService = Services.UserInputService
     local LocalPlayer = Services.LocalPlayer
     local ReplicatedStorage = Services.getService("ReplicatedStorage")
     local VirtualInputManager = Services.getService("VirtualInputManager")
@@ -49,6 +50,8 @@ return function(Ryn)
         AlwaysSprint = false,
         SlideBoost = false,
         SlideBoostPower = 75,
+        SlideJumpBoost = false,
+        SlideJumpPower = 58,
     }
 
     Rivals.Config = Config
@@ -218,6 +221,7 @@ return function(Ryn)
         Config.TriggerBot = false
         Config.AlwaysSprint = false
         Config.SlideBoost = false
+        Config.SlideJumpBoost = false
 
         for itemTbl, fields in pairs(itemBackups) do
             if type(itemTbl) == "table" then
@@ -361,6 +365,21 @@ return function(Ryn)
                     end
                 end
             end
+        end
+    end))
+
+    trackLocal(UserInputService.JumpRequest:Connect(function()
+        if not running or Ryn._Unloaded or not Config.SlideJumpBoost then return end
+        local myChar = LocalPlayer and LocalPlayer.Character
+        local hum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+        local root = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar.PrimaryPart)
+        if not hum or not root or hum.Health <= 0 then return end
+        local mech = getMechanicsController()
+        local isSliding = (mech and mech.IsSliding) or (hum:GetState() == Enum.HumanoidStateType.Physics)
+        if isSliding and hum.MoveDirection.Magnitude > 0 then
+            local dir = hum.MoveDirection.Unit
+            local pwr = Config.SlideJumpPower or 58
+            root.AssemblyLinearVelocity = Vector3.new(dir.X * pwr, math.max(root.AssemblyLinearVelocity.Y, 52), dir.Z * pwr)
         end
     end))
 

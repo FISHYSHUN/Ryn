@@ -43,6 +43,8 @@ return function(Ryn)
         NoSlowdown = false,
         InfiniteAmmo = false,
         ThirdPerson = false,
+        ForceHeadshot = false,
+        FastProjectiles = false,
         BulletType = "Default", -- "Default" | "Rocket" | "Plasma" | "Bomb" | "Bow" | "Snowball"
         VisualBulletType = "None", -- "None" | "Rocket" | "Plasma" | "Laser" | "Fireball" | "Snowball" | "Arrow"
         VisualBulletSpeed = 240,
@@ -59,6 +61,79 @@ return function(Ryn)
     local origThirdPerson = nil
     local thirdPersonModified = false
     local running = true
+    local origNamecall = nil
+    local hookInstalled = false
+
+    local function getNearestEnemyHead()
+        local cam = workspace.CurrentCamera
+        if not cam then return nil end
+        local bestHead, bestDist = nil, math.huge
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character then
+                if LocalPlayer and p.Team ~= nil and p.Team == LocalPlayer.Team then
+                    continue
+                end
+                local hum = p.Character:FindFirstChildOfClass("Humanoid")
+                local head = p.Character:FindFirstChild("Head")
+                if hum and hum.Health > 0 and head and head:IsA("BasePart") then
+                    local vp, onScreen = cam:WorldToViewportPoint(head.Position)
+                    if onScreen and vp.Z > 0 then
+                        local d = (Vector2.new(vp.X, vp.Y) - cam.ViewportSize * 0.5).Magnitude
+                        if d < bestDist then
+                            bestDist = d
+                            bestHead = head
+                        end
+                    end
+                end
+            end
+        end
+        return bestHead
+    end
+
+    local function ensureHeadshotHook()
+        if hookInstalled then return end
+        if typeof(hookmetamethod) ~= "function" or typeof(getnamecallmethod) ~= "function" or typeof(checkcaller) ~= "function" then
+            return
+        end
+        pcall(function()
+            local orig
+            orig = hookmetamethod(game, "__namecall", function(self, ...)
+                if running and not Ryn._Unloaded and Config.ForceHeadshot and not checkcaller() and getnamecallmethod() == "FireServer" then
+                    local rName = typeof(self) == "Instance" and self.Name or ""
+                    if string.find(rName, "HitPart", 1, true) or string.find(rName, "Shoot", 1, true) then
+                        local args = { ... }
+                        local replaced = false
+                        for i, arg in ipairs(args) do
+                            if typeof(arg) == "Instance" and arg:IsA("BasePart") then
+                                local model = arg:FindFirstAncestorOfClass("Model")
+                                local plr = model and Players:GetPlayerFromCharacter(model)
+                                if plr and plr ~= LocalPlayer then
+                                    local head = model:FindFirstChild("Head")
+                                    if head then
+                                        args[i] = head
+                                        replaced = true
+                                    end
+                                end
+                            end
+                        end
+                        if not replaced and string.find(rName, "HitPart", 1, true) then
+                            local targetHead = getNearestEnemyHead()
+                            if targetHead and typeof(args[1]) == "Instance" and args[1]:IsA("BasePart") then
+                                args[1] = targetHead
+                                replaced = true
+                            end
+                        end
+                        if replaced then
+                            return orig(self, table.unpack(args))
+                        end
+                    end
+                end
+                return orig(self, ...)
+            end)
+            origNamecall = orig
+            hookInstalled = true
+        end)
+    end
 
     local function getWeaponsFolder()
         if not ReplicatedStorage then return nil end
@@ -205,6 +280,10 @@ return function(Ryn)
                             setVal(desc, Config.MaxRange, 9999)
                         elseif name == "Speed%" then
                             setVal(desc, Config.NoSlowdown, 100)
+                        elseif name == "ProjectileSpeed" or name == "BulletSpeed" then
+                            setVal(desc, Config.FastProjectiles, 2000)
+                        elseif name == "Gravity" or name == "ProjectileGravity" then
+                            setVal(desc, Config.FastProjectiles, 0)
                         end
                     end
                 end
@@ -225,6 +304,10 @@ return function(Ryn)
             end
         end
 
+        if Config.ForceHeadshot then
+            ensureHeadshotHook()
+        end
+
         return self
     end
 
@@ -238,6 +321,10 @@ return function(Ryn)
         elseif type(keyOrTable) == "string" and Config[keyOrTable] ~= nil then
             Config[keyOrTable] = value
         end
+        if Config.ForceHeadshot then
+            ensureHeadshotHook()
+        end
+
         return self:Apply()
     end
 
@@ -253,6 +340,8 @@ return function(Ryn)
         Config.NoSlowdown = false
         Config.InfiniteAmmo = false
         Config.ThirdPerson = false
+        Config.ForceHeadshot = false
+        Config.FastProjectiles = false
         Config.BulletType = "Default"
         Config.VisualBulletType = "None"
 
@@ -271,6 +360,10 @@ return function(Ryn)
             state.thirdperson = origThirdPerson
             thirdPersonModified = false
         end
+        if Config.ForceHeadshot then
+            ensureHeadshotHook()
+        end
+
         return self
     end
 
@@ -429,11 +522,19 @@ return function(Ryn)
     function Arsenal:Start()
         running = true
         self:Apply()
+        if Config.ForceHeadshot then
+            ensureHeadshotHook()
+        end
+
         return self
     end
 
     function Arsenal:Stop()
         running = false
+        if Config.ForceHeadshot then
+            ensureHeadshotHook()
+        end
+
         return self
     end
 
@@ -480,6 +581,13 @@ return function(Ryn)
 
     function Arsenal:Destroy()
         running = false
+        if hookInstalled and origNamecall and typeof(hookmetamethod) == "function" then
+            pcall(function()
+                hookmetamethod(game, "__namecall", origNamecall)
+            end)
+            hookInstalled = false
+            origNamecall = nil
+        end
         for _, conn in ipairs(connections) do
             pcall(function() conn:Disconnect() end)
         end

@@ -1085,6 +1085,22 @@ if Ryn.Arsenal then
             Ryn.Arsenal:Apply()
         end,
     })
+    ArsenalBullet:AddToggle({
+        Name = "Force Headshot (HitPart)",
+        Flag = "ArsenalForceHeadshot",
+        Default = false,
+        Callback = function(v)
+            Ryn.Arsenal:Set("ForceHeadshot", v)
+        end,
+    })
+    ArsenalBullet:AddToggle({
+        Name = "Fast Projectiles (No Drop)",
+        Flag = "ArsenalFastProjectiles",
+        Default = false,
+        Callback = function(v)
+            Ryn.Arsenal:Set("FastProjectiles", v)
+        end,
+    })
 
     local ArsenalWeapon = ArsenalTab:AddSection({ Name = "Weapon & View", Side = "Right" })
     ArsenalWeapon:AddToggle({
@@ -1316,6 +1332,14 @@ if Ryn.Rivals then
             Ryn.Rivals.Config.SlideBoost = v
         end,
     })
+    RivalsCombat:AddToggle({
+        Name = "Slide-Jump Momentum",
+        Flag = "RivalsSlideJumpBoost",
+        Default = false,
+        Callback = function(v)
+            Ryn.Rivals.Config.SlideJumpBoost = v
+        end,
+    })
     RivalsCombat:AddButton({
         Name = "Restore All",
         Callback = function()
@@ -1371,6 +1395,26 @@ if Ryn.SpinAndHide then
         Default = false,
         Callback = function(v)
             Ryn.SpinAndHide:Set("HidingESP", v)
+        end,
+    })
+    SpinWorld:AddToggle({
+        Name = "Shooter Proximity Alert",
+        Flag = "SpinShooterAlert",
+        Default = false,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("ShooterAlertEnabled", v)
+        end,
+    })
+    SpinWorld:AddSlider({
+        Name = "Shooter Alert Distance",
+        Flag = "SpinShooterAlertDist",
+        Min = 15,
+        Max = 80,
+        Increment = 5,
+        Suffix = "st",
+        Default = 35,
+        Callback = function(v)
+            Ryn.SpinAndHide:Set("ShooterAlertDist", v)
         end,
     })
     SpinWorld:AddToggle({
