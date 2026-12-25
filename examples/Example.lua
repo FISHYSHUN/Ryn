@@ -281,6 +281,23 @@ AimTuning:AddToggle({
     end,
 })
 AimTuning:AddToggle({
+    Name = "Anti-AntiAim (Resolver)",
+    Flag = "AimResolver",
+    Default = false,
+    Callback = function(v)
+        Ryn.Aiming.Config.ResolverEnabled = v
+    end,
+})
+AimTuning:AddDropdown({
+    Name = "Resolver Mode",
+    Flag = "AimResolverMode",
+    Values = { "Delta", "Velocity", "ZeroYaw" },
+    Default = "Delta",
+    Callback = function(v)
+        Ryn.Aiming.Config.ResolverMode = v
+    end,
+})
+AimTuning:AddToggle({
     Name = "Recoil Control",
     Flag = "AimRecoilControl",
     Default = false,

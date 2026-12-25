@@ -55,8 +55,11 @@ return function(Ryn)
             RecoilControlEnabled = false,
             RecoilPullY = 0,
             RecoilPullX = 0,
+            ResolverEnabled = false,
+            ResolverMode = "Delta", -- "Velocity" | "Delta" | "ZeroYaw"
             Key = Enum.UserInputType.MouseButton2,
         },
+        _ResolverHistory = {},
         _LastTriggerTime = 0,
         _LastReloadTime = 0,
         _State = {
@@ -351,12 +354,69 @@ return function(Ryn)
         return targetPart.Parent ~= nil and result.Instance:IsDescendantOf(targetPart.Parent)
     end
 
+    local function resolveAntiAim(part)
+        local model = part and part.Parent
+        local plr = model and Players:GetPlayerFromCharacter(model)
+        if not plr then
+            return part.Position, (part.AssemblyLinearVelocity or part.Velocity or Vector3.zero)
+        end
+
+        local root = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart or part
+        local now = os.clock()
+        local currRootPos = root.Position
+        local rec = Aiming._ResolverHistory[plr]
+        local trueVel = part.AssemblyLinearVelocity or part.Velocity or Vector3.zero
+
+        if rec then
+            local dt = now - rec.lastTime
+            if dt > 0.001 and dt < 0.5 then
+                local rawVel = (currRootPos - rec.lastPos) / dt
+                if rawVel.Magnitude <= 250 then
+                    rec.avgVel = rec.avgVel:Lerp(rawVel, 0.45)
+                end
+            elseif dt >= 0.5 then
+                rec.avgVel = Vector3.zero
+            end
+            rec.lastPos = currRootPos
+            rec.lastTime = now
+            trueVel = rec.avgVel
+        else
+            Aiming._ResolverHistory[plr] = {
+                lastPos = currRootPos,
+                lastTime = now,
+                avgVel = Vector3.zero,
+            }
+            trueVel = Vector3.zero
+        end
+
+        local mode = Aiming.Config.ResolverMode or "Delta"
+        local aimPos = part.Position
+        if mode == "ZeroYaw" and root ~= part then
+            aimPos = Vector3.new(currRootPos.X, part.Position.Y, currRootPos.Z)
+        elseif mode == "Delta" and root ~= part then
+            local horizOffset = Vector3.new(part.Position.X - currRootPos.X, 0, part.Position.Z - currRootPos.Z)
+            if horizOffset.Magnitude > 1.35 then
+                aimPos = Vector3.new(currRootPos.X, part.Position.Y, currRootPos.Z)
+            end
+        end
+        return aimPos, trueVel
+    end
+
+    track(Players.PlayerRemoving:Connect(function(plr)
+        Aiming._ResolverHistory[plr] = nil
+    end))
+
     function Aiming:GetPredictedPosition(part)
         if not part then
             return nil
         end
-        local pos = part.Position
-        local vel = part.AssemblyLinearVelocity or part.Velocity or Vector3.zero
+        local pos, vel
+        if self.Config.ResolverEnabled then
+            pos, vel = resolveAntiAim(part)
+        else
+            pos = part.Position
+            vel = part.AssemblyLinearVelocity or part.Velocity or Vector3.zero
+        end
         local cam = getCamera()
         local dist = cam and (pos - cam.CFrame.Position).Magnitude or 0
 
@@ -450,6 +510,7 @@ return function(Ryn)
                 return sticky.player, sticky.part, sticky.screenPos, sticky.distance
             end
             self._StickyPlayer = nil
+        table.clear(self._ResolverHistory)
         end
 
         local best = nil
@@ -979,6 +1040,7 @@ return function(Ryn)
         resetFlick()
         resetBezier()
         self._StickyPlayer = nil
+        table.clear(self._ResolverHistory)
         self._LastTriggerTime = 0
         self._LastReloadTime = 0
     end
