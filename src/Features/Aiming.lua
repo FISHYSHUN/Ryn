@@ -612,6 +612,10 @@ return function(Ryn)
         if Aiming._HookInstalled then
             return
         end
+        -- RIVALS (GameId 6035872082) uses Luraph integrity checks on game.__namecall that break shooting if hooked
+        if game and game.GameId == 6035872082 then
+            return
+        end
         if typeof(hookmetamethod) ~= "function"
             or typeof(getnamecallmethod) ~= "function"
             or typeof(checkcaller) ~= "function"
@@ -621,7 +625,8 @@ return function(Ryn)
 
         local ok = pcall(function()
             local orig
-            orig = hookmetamethod(game, "__namecall", function(self, ...)
+            local wrap = typeof(newcclosure) == "function" and newcclosure or function(f) return f end
+            orig = hookmetamethod(game, "__namecall", wrap(function(self, ...)
                 if not Aiming._Destroyed
                     and Aiming.Config.Enabled
                     and Aiming.Config.SilentHook
@@ -647,7 +652,7 @@ return function(Ryn)
                     end
                 end
                 return orig(self, ...)
-            end)
+            end))
             Aiming._OrigNamecall = orig
             Aiming._HookInstalled = true
         end)
@@ -984,11 +989,6 @@ return function(Ryn)
         end
         self:Stop()
         self._Destroyed = true
-        if self._HookInstalled and self._OrigNamecall and typeof(hookmetamethod) == "function" then
-            pcall(hookmetamethod, game, "__namecall", self._OrigNamecall)
-            self._HookInstalled = false
-            self._OrigNamecall = nil
-        end
         if self._FOVDrawing then
             pcall(function() self._FOVDrawing:Remove() end)
             self._FOVDrawing = nil

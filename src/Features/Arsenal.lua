@@ -97,7 +97,8 @@ return function(Ryn)
         end
         pcall(function()
             local orig
-            orig = hookmetamethod(game, "__namecall", function(self, ...)
+            local wrap = typeof(newcclosure) == "function" and newcclosure or function(f) return f end
+            orig = hookmetamethod(game, "__namecall", wrap(function(self, ...)
                 if running and not Ryn._Unloaded and Config.ForceHeadshot and not checkcaller() and getnamecallmethod() == "FireServer" then
                     local rName = typeof(self) == "Instance" and self.Name or ""
                     if string.find(rName, "HitPart", 1, true) or string.find(rName, "Shoot", 1, true) then
@@ -129,7 +130,7 @@ return function(Ryn)
                     end
                 end
                 return orig(self, ...)
-            end)
+            end))
             origNamecall = orig
             hookInstalled = true
         end)
@@ -581,13 +582,6 @@ return function(Ryn)
 
     function Arsenal:Destroy()
         running = false
-        if hookInstalled and origNamecall and typeof(hookmetamethod) == "function" then
-            pcall(function()
-                hookmetamethod(game, "__namecall", origNamecall)
-            end)
-            hookInstalled = false
-            origNamecall = nil
-        end
         for _, conn in ipairs(connections) do
             pcall(function() conn:Disconnect() end)
         end

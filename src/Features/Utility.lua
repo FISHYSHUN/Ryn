@@ -1099,7 +1099,8 @@ return function(Ryn)
         end
         pcall(function()
             local orig
-            orig = hookmetamethod(game, "__namecall", function(self, ...)
+            local wrap = typeof(newcclosure) == "function" and newcclosure or function(f) return f end
+            orig = hookmetamethod(game, "__namecall", wrap(function(self, ...)
                 if not Ryn._Unloaded and State.RemoteSpyEnabled and not checkcaller() then
                     local method = getnamecallmethod()
                     if method == "FireServer" or method == "InvokeServer" then
@@ -1113,7 +1114,7 @@ return function(Ryn)
                     end
                 end
                 return orig(self, ...)
-            end)
+            end))
             spyOrigNamecall = orig
             spyHookInstalled = true
         end)
@@ -1186,13 +1187,6 @@ return function(Ryn)
             if root then
                 pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
             end
-        end
-        if spyHookInstalled and spyOrigNamecall and typeof(hookmetamethod) == "function" then
-            pcall(function()
-                hookmetamethod(game, "__namecall", spyOrigNamecall)
-            end)
-            spyHookInstalled = false
-            spyOrigNamecall = nil
         end
         if State.SpectateTarget then
             self:StopSpectate()
