@@ -83,21 +83,40 @@ return function(Ryn)
         cfg = cfg or {}
         local enabled = cfg.Visible ~= false
         local alwaysShow = cfg.AlwaysShow == true
-        local cardSize = cfg.Size or UDim2.fromOffset(155, 205)
-        local pos = cfg.Position or UDim2.new(0, 16, 0.5, 0)
-        local anchor = cfg.AnchorPoint or Vector2.new(0, 0.5)
+
+        local cardPart = Instance.new("Part")
+        cardPart.Name = "RynTargetCard3D"
+        cardPart.Anchored = true
+        cardPart.CanCollide = false
+        cardPart.CanQuery = false
+        cardPart.CanTouch = false
+        cardPart.CastShadow = false
+        cardPart.Transparency = 1
+        cardPart.Size = Vector3.new(3.4, 4.5, 0.08)
+        cardPart.Parent = workspace.CurrentCamera or workspace
+
+        local surfaceGui = create("SurfaceGui", {
+            Name = "RynTargetCardSurface",
+            Adornee = cardPart,
+            Face = Enum.NormalId.Front,
+            AlwaysOnTop = true,
+            LightInfluence = 0,
+            SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
+            CanvasSize = Vector2.new(155, 205),
+            Enabled = false,
+            ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        }, RootGui)
 
         local card = create("Frame", {
             Name = "TargetCard",
             BackgroundColor3 = Color3.fromRGB(0, 0, 0),
             BackgroundTransparency = 0,
             BorderSizePixel = 0,
-            Position = pos,
-            AnchorPoint = anchor,
-            Size = cardSize,
+            Position = UDim2.fromOffset(0, 0),
+            Size = UDim2.fromScale(1, 1),
             ZIndex = 80,
-            Visible = enabled and alwaysShow,
-        }, RootGui)
+            Visible = true,
+        }, surfaceGui)
 
         create("UICorner", {
             CornerRadius = UDim.new(0, 6),
@@ -361,8 +380,6 @@ return function(Ryn)
         }, card)
         bindTheme(statusLbl, { TextColor3 = "TextMuted" })
 
-        makeDraggable(card, card)
-
         local destroyed = false
         local currentUserId = nil
 
@@ -377,7 +394,19 @@ return function(Ryn)
             distValueLbl.Text = "--- studs"
             toolValueLbl.Text = "None"
             statusLbl.Text = "IDLE"
-            card.Visible = enabled and alwaysShow
+            if enabled and alwaysShow then
+                local cam = workspace.CurrentCamera
+                if cam and cardPart then
+                    local camPos = cam.CFrame.Position
+                    local pos = camPos + cam.CFrame.LookVector * 8 + cam.CFrame.RightVector * 3.2
+                    cardPart.CFrame = CFrame.lookAt(pos, camPos)
+                    surfaceGui.Enabled = true
+                else
+                    surfaceGui.Enabled = false
+                end
+            else
+                surfaceGui.Enabled = false
+            end
         end
 
         local function applyTargetState(state)
@@ -387,7 +416,18 @@ return function(Ryn)
                 return
             end
 
-            card.Visible = enabled
+            local character = target.Character
+            local cam = workspace.CurrentCamera
+            local anchorPart = state.Part
+                or (character and (character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("Head") or character.PrimaryPart))
+            if not enabled or not cam or not anchorPart then
+                surfaceGui.Enabled = false
+                return
+            end
+
+            local cardPos = anchorPart.Position + cam.CFrame.RightVector * 3.3 + Vector3.new(0, 0.45, 0)
+            cardPart.CFrame = CFrame.lookAt(cardPos, cam.CFrame.Position)
+            surfaceGui.Enabled = true
 
             local userId = target.UserId
             if userId ~= currentUserId then
@@ -410,7 +450,6 @@ return function(Ryn)
             displayNameLbl.Text = displayName
             userNameLbl.Text = "@" .. tostring(target.Name)
 
-            local character = target.Character
             local humanoid = character and character:FindFirstChildOfClass("Humanoid")
             if humanoid then
                 local maxHp = math.max(1, humanoid.MaxHealth)
@@ -434,12 +473,12 @@ return function(Ryn)
         end
 
         local function syncFromAiming()
-            if destroyed or not card or not card.Parent then
+            if destroyed or not surfaceGui or not surfaceGui.Parent then
                 return
             end
 
             if not enabled then
-                card.Visible = false
+                surfaceGui.Enabled = false
                 return
             end
 
@@ -489,8 +528,11 @@ return function(Ryn)
                 end)
                 conn = nil
             end
-            if card and card.Parent then
-                card:Destroy()
+            if surfaceGui and surfaceGui.Parent then
+                surfaceGui:Destroy()
+            end
+            if cardPart and cardPart.Parent then
+                cardPart:Destroy()
             end
         end
 
