@@ -109,10 +109,33 @@ return function(Ryn)
     local visRayParams = RaycastParams.new()
     visRayParams.FilterType = Enum.RaycastFilterType.Exclude
     visRayParams.IgnoreWater = true
+    local visExcludes = {}
 
     local trigParams = RaycastParams.new()
     trigParams.FilterType = Enum.RaycastFilterType.Exclude
     trigParams.IgnoreWater = true
+    local trigExcludes = {}
+
+    local cachedViewModels = nil
+    local function getViewModels()
+        if cachedViewModels and cachedViewModels.Parent == workspace then
+            return cachedViewModels
+        end
+        cachedViewModels = workspace:FindFirstChild("ViewModels")
+        return cachedViewModels
+    end
+
+    local aimCandidates = {}
+    local function sortAimCandidates(a, b)
+        return a.dist < b.dist
+    end
+
+    local function applyHitboxProps(desc, targetSize, targetTransp)
+        desc.Size = targetSize
+        desc.Transparency = targetTransp
+        desc.CanCollide = false
+        desc.Massless = true
+    end
 
     local lastTriggerTime = 0
     local silentHookInstalled = false
@@ -223,11 +246,11 @@ return function(Ryn)
 
     local function isVisible(cam, char, part)
         if not cam or not part then return false end
-        local excludes = {}
-        if LocalPlayer and LocalPlayer.Character then table.insert(excludes, LocalPlayer.Character) end
-        local vm = workspace:FindFirstChild("ViewModels")
-        if vm then table.insert(excludes, vm) end
-        visRayParams.FilterDescendantsInstances = excludes
+        table.clear(visExcludes)
+        if LocalPlayer and LocalPlayer.Character then table.insert(visExcludes, LocalPlayer.Character) end
+        local vm = getViewModels()
+        if vm then table.insert(visExcludes, vm) end
+        visRayParams.FilterDescendantsInstances = visExcludes
         local origin = cam.CFrame.Position
         local hit = workspace:Raycast(origin, part.Position - origin, visRayParams)
         return (not hit) or hit.Instance:IsDescendantOf(char)
@@ -241,31 +264,45 @@ return function(Ryn)
             and Vector2.new(vpSize.X * 0.5, vpSize.Y * 0.5)
             or UserInputService:GetMouseLocation()
 
-        local bestPlayer, bestPart, bestDist = nil, nil, fovRadius or 180
+        local maxDist = fovRadius or 180
+        table.clear(aimCandidates)
+
         for _, p in ipairs(Players:GetPlayers()) do
             if p ~= LocalPlayer then
-                local skipTeam = false
-                if teamCheck then
+                local char = p.Character
+                if char and not char:GetAttribute("InLobby") then
                     local ent, myTeamId = getEntityInfo(p)
-                    if ent and myTeamId ~= nil and ent.TeamID ~= nil then
-                        skipTeam = (ent.TeamID == myTeamId)
-                    elseif LocalPlayer and LocalPlayer.Team ~= nil and p.Team ~= nil then
-                        skipTeam = (p.Team == LocalPlayer.Team)
+                    local skipTeam = false
+                    if teamCheck then
+                        if ent and myTeamId ~= nil and ent.TeamID ~= nil then
+                            skipTeam = (ent.TeamID == myTeamId)
+                        elseif LocalPlayer and LocalPlayer.Team ~= nil and p.Team ~= nil then
+                            skipTeam = (p.Team == LocalPlayer.Team)
+                        end
                     end
-                end
-                if not skipTeam then
-                    local alive, char = isEnemyAlive(p)
-                    if alive and char then
-                        local part = resolvePart(char, partPref or "Head")
-                        if part then
-                            local vp, onScreen = cam:WorldToViewportPoint(part.Position)
-                            if onScreen and vp.Z > 0 then
-                                local d = (Vector2.new(vp.X, vp.Y) - center).Magnitude
-                                if d <= bestDist then
-                                    if not wallCheck or isVisible(cam, char, part) then
-                                        bestDist = d
-                                        bestPlayer = p
-                                        bestPart = part
+                    if not skipTeam then
+                        local alive = true
+                        if ent and type(ent.IsAlive) == "function" and not ent:IsAlive() then
+                            alive = false
+                        else
+                            local hum = char:FindFirstChildOfClass("Humanoid")
+                            if hum and hum.Health <= 0 then
+                                alive = false
+                            end
+                        end
+                        if alive then
+                            local part = resolvePart(char, partPref or "Head")
+                            if part then
+                                local vp, onScreen = cam:WorldToViewportPoint(part.Position)
+                                if onScreen and vp.Z > 0 then
+                                    local d = (Vector2.new(vp.X, vp.Y) - center).Magnitude
+                                    if d <= maxDist then
+                                        table.insert(aimCandidates, {
+                                            player = p,
+                                            char = char,
+                                            part = part,
+                                            dist = d,
+                                        })
                                     end
                                 end
                             end
@@ -274,7 +311,22 @@ return function(Ryn)
                 end
             end
         end
-        return bestPlayer, bestPart
+
+        if #aimCandidates == 0 then
+            return nil, nil
+        end
+        if #aimCandidates > 1 then
+            table.sort(aimCandidates, sortAimCandidates)
+        end
+        if not wallCheck then
+            return aimCandidates[1].player, aimCandidates[1].part
+        end
+        for _, cand in ipairs(aimCandidates) do
+            if isVisible(cam, cand.char, cand.part) then
+                return cand.player, cand.part
+            end
+        end
+        return nil, nil
     end
 
     -- 3. Silent Aim via Utility.Raycast hook (never touches game.__namecall)
@@ -793,13 +845,12 @@ return function(Ryn)
                                     end
                                     local scale = isHead and Config.HeadScale or Config.BodyScale
                                     local orig = hitboxBackups[desc]
-                                    local ok = pcall(function()
-                                        desc.Size = orig.Size * scale
-                                        desc.Transparency = Config.HitboxTransparency
-                                        desc.CanCollide = false
-                                        desc.Massless = true
-                                    end)
-                                    if not ok then hitboxBackups[desc] = nil end
+                                    local targetSize = orig.Size * scale
+                                    local targetTransp = Config.HitboxTransparency
+                                    if desc.Size ~= targetSize or math.abs(desc.Transparency - targetTransp) > 0.001 or desc.CanCollide or not desc.Massless then
+                                        local ok = pcall(applyHitboxProps, desc, targetSize, targetTransp)
+                                        if not ok then hitboxBackups[desc] = nil end
+                                    end
                                 elseif hitboxBackups[desc] then
                                     restoreHitboxPart(desc)
                                 end
@@ -822,10 +873,11 @@ return function(Ryn)
                 local cam = workspace.CurrentCamera
                 local myChar = LocalPlayer and LocalPlayer.Character
                 if cam and myChar then
-                    local excludes = { myChar }
-                    local vm = workspace:FindFirstChild("ViewModels")
-                    if vm then table.insert(excludes, vm) end
-                    trigParams.FilterDescendantsInstances = excludes
+                    table.clear(trigExcludes)
+                    table.insert(trigExcludes, myChar)
+                    local vm = getViewModels()
+                    if vm then table.insert(trigExcludes, vm) end
+                    trigParams.FilterDescendantsInstances = trigExcludes
                     local hit = workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * 800, trigParams)
                     if hit and hit.Instance and (ALL_HITBOXES[hit.Instance.Name] or hit.Instance.Name == "Head") then
                         local model = hit.Instance:FindFirstAncestorOfClass("Model")

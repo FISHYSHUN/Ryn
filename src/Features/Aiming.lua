@@ -248,6 +248,20 @@ return function(Ryn)
     trigRayParams.IgnoreWater = true
     local trigExcludes = {}
 
+    local cachedViewModels = nil
+    local function getViewModels()
+        if cachedViewModels and cachedViewModels.Parent == workspace then
+            return cachedViewModels
+        end
+        cachedViewModels = workspace:FindFirstChild("ViewModels")
+        return cachedViewModels
+    end
+
+    local aimCandidates = {}
+    local function sortAimCandidates(a, b)
+        return a.score < b.score
+    end
+
     local frameCounter = 0
     local cachedBallisticsFrame = -1
     local cachedBallisticsSpeed = 0
@@ -341,7 +355,7 @@ return function(Ryn)
         if LocalPlayer and LocalPlayer.Character then
             table.insert(visExcludes, LocalPlayer.Character)
         end
-        local vm = workspace:FindFirstChild("ViewModels")
+        local vm = getViewModels()
         if vm then
             table.insert(visExcludes, vm)
         end
@@ -450,7 +464,25 @@ return function(Ryn)
         local mousePos = getMouseLocation()
         local maxFOV = self.Config.FOV or 140
 
-        local function evaluatePlayer(player, allowStickyMargin)
+        local function checkVisibility(character, part)
+            if not self.Config.WallCheck then
+                return part
+            end
+            if self:IsVisible(origin, part) then
+                return part
+            end
+            if self.Config.BoneFallbackEnabled and self.Config.TargetPart == "Head" then
+                for _, fbName in ipairs(TORSO_PARTS) do
+                    local fbPart = character:FindFirstChild(fbName)
+                    if fbPart and fbPart:IsA("BasePart") and self:IsVisible(origin, fbPart) then
+                        return fbPart
+                    end
+                end
+            end
+            return nil
+        end
+
+        local function evaluatePlayer(player, allowStickyMargin, withWallCheck)
             local character, humanoid = isValidCharacter(player)
             if not character then
                 return nil
@@ -458,22 +490,6 @@ return function(Ryn)
             local part = resolveTargetPart(character, cam)
             if not part then
                 return nil
-            end
-            if self.Config.WallCheck and not self:IsVisible(origin, part) then
-                local foundFallback = false
-                if self.Config.BoneFallbackEnabled and self.Config.TargetPart == "Head" then
-                    for _, fbName in ipairs(TORSO_PARTS) do
-                        local fbPart = character:FindFirstChild(fbName)
-                        if fbPart and fbPart:IsA("BasePart") and self:IsVisible(origin, fbPart) then
-                            part = fbPart
-                            foundFallback = true
-                            break
-                        end
-                    end
-                end
-                if not foundFallback then
-                    return nil
-                end
             end
             local predicted = self:GetPredictedPosition(part) or part.Position
             local vp, onScreen = cam:WorldToViewportPoint(predicted)
@@ -486,6 +502,12 @@ return function(Ryn)
             if fovDist > effectiveFOV then
                 return nil
             end
+            if withWallCheck then
+                part = checkVisibility(character, part)
+                if not part then
+                    return nil
+                end
+            end
             local worldDist = (part.Position - origin).Magnitude
             local score
             if self.Config.Priority == "Distance" then
@@ -497,6 +519,7 @@ return function(Ryn)
             end
             return {
                 player = player,
+                character = character,
                 part = part,
                 screenPos = screenPos,
                 distance = worldDist,
@@ -505,19 +528,33 @@ return function(Ryn)
         end
 
         if self.Config.StickyTarget and self._StickyPlayer then
-            local sticky = evaluatePlayer(self._StickyPlayer, true)
+            local sticky = evaluatePlayer(self._StickyPlayer, true, true)
             if sticky then
                 return sticky.player, sticky.part, sticky.screenPos, sticky.distance
             end
             self._StickyPlayer = nil
-        table.clear(self._ResolverHistory)
+            table.clear(self._ResolverHistory)
+        end
+
+        table.clear(aimCandidates)
+        for _, player in ipairs(Players:GetPlayers()) do
+            local candidate = evaluatePlayer(player, false, false)
+            if candidate then
+                table.insert(aimCandidates, candidate)
+            end
+        end
+
+        if #aimCandidates > 1 then
+            table.sort(aimCandidates, sortAimCandidates)
         end
 
         local best = nil
-        for _, player in ipairs(Players:GetPlayers()) do
-            local candidate = evaluatePlayer(player)
-            if candidate and (not best or candidate.score < best.score) then
+        for _, candidate in ipairs(aimCandidates) do
+            local visPart = checkVisibility(candidate.character, candidate.part)
+            if visPart then
+                candidate.part = visPart
                 best = candidate
+                break
             end
         end
 
@@ -845,7 +882,7 @@ return function(Ryn)
         if LocalPlayer and LocalPlayer.Character then
             table.insert(trigExcludes, LocalPlayer.Character)
         end
-        local vm = workspace:FindFirstChild("ViewModels")
+        local vm = getViewModels()
         if vm then
             table.insert(trigExcludes, vm)
         end
