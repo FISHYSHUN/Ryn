@@ -534,19 +534,22 @@ return function(Ryn)
 
     function Rivals:Apply()
         if not running or Ryn._Unloaded then return self end
-        local lib = getItemLibrary()
-        if lib then
-            local items = lib.Items or lib
-            if type(items) == "table" then
-                for _, tbl in pairs(items) do
-                    applyWeaponTable(tbl)
+        local anyWeaponMod = Config.FastShootEnabled or Config.NoSpread or Config.NoRecoil or Config.InstantEquip or Config.GrabSmallHitboxes
+        if anyWeaponMod or next(itemBackups) ~= nil then
+            local lib = getItemLibrary()
+            if lib then
+                local items = lib.Items or lib
+                if type(items) == "table" then
+                    for _, tbl in pairs(items) do
+                        applyWeaponTable(tbl)
+                    end
                 end
             end
-        end
-        local fc = getFighterController()
-        local eq = fc and fc.LocalFighter and fc.LocalFighter.EquippedItem
-        if eq and type(eq.Info) == "table" then
-            applyWeaponTable(eq.Info)
+            local fc = getFighterController()
+            local eq = fc and fc.LocalFighter and fc.LocalFighter.EquippedItem
+            if eq and type(eq.Info) == "table" then
+                applyWeaponTable(eq.Info)
+            end
         end
         if Config.SilentAimEnabled then
             ensureSilentHook()
@@ -585,6 +588,15 @@ return function(Ryn)
     -- RenderStepped: Aimbot + ESP + HitBox Chams
     trackLocal(RunService.RenderStepped:Connect(function(dt)
         if not running or Ryn._Unloaded then return end
+        if not (Config.AimbotEnabled or Config.EspEnabled or Config.HitboxChamsEnabled) then
+            if next(espPool) ~= nil then
+                for _, e in pairs(espPool) do hideEspEntry(e) end
+            end
+            if next(chamsPool) ~= nil then
+                clearAllChams()
+            end
+            return
+        end
 
         -- 1. RIVALS Aimbot
         if Config.AimbotEnabled and isAimKeyDown() then
@@ -740,6 +752,16 @@ return function(Ryn)
     -- Heartbeat: Hitbox Expander + TriggerBot + Sprint / Slide
     trackLocal(RunService.Heartbeat:Connect(function()
         if not running or Ryn._Unloaded then return end
+        local anyHb = Config.FastShootEnabled or Config.NoSpread or Config.NoRecoil
+            or Config.InstantEquip or Config.GrabSmallHitboxes
+            or Config.ExpandHead or Config.ExpandBody
+            or Config.TriggerBot or Config.AlwaysSprint or Config.SlideBoost
+        if not anyHb then
+            if next(hitboxBackups) ~= nil then
+                restoreAllHitboxes()
+            end
+            return
+        end
 
         -- Keep EquippedItem synced if FastShoot / NoSpread / NoRecoil is active
         if Config.FastShootEnabled or Config.NoSpread or Config.NoRecoil or Config.InstantEquip or Config.GrabSmallHitboxes then

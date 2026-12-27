@@ -361,7 +361,7 @@ if Config.QueueOnTeleport then
                     (string.lower(branchArg) == "latest") and "main" or branchArg
                 )
                 local payload = string.format(
-                    'loadstring(game:HttpGet(%q))({ RepoOwner = %q, RepoName = %q, Branch = %q, PreferLocal = %s, Demo = %s, QueueOnTeleport = true })',
+                    'task.spawn(function() if game and not game:IsLoaded() then pcall(function() game.Loaded:Wait() end) end; task.wait(2.5); loadstring(game:HttpGet(%q))({ RepoOwner = %q, RepoName = %q, Branch = %q, PreferLocal = %s, Demo = %s, QueueOnTeleport = true }) end)',
                     loaderUrl,
                     Config.RepoOwner,
                     Config.RepoName,
