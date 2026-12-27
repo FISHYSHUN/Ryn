@@ -25,7 +25,7 @@ return function(Ryn)
     local Aiming = {
         Config = {
             Enabled = false,
-            Style = "Camera", -- "Camera" | "Mouse" | "Silent" | "Flick" | "Bezier"
+            Style = "Camera", -- "Camera" | "Mouse"
             TargetPart = "Head", -- "Head" | "UpperTorso" | "HumanoidRootPart" | "Nearest"
             Priority = "Crosshair", -- "Crosshair" | "Distance" | "Health"
             FOV = 140,
@@ -57,7 +57,7 @@ return function(Ryn)
             RecoilPullX = 0,
             ResolverEnabled = false,
             ResolverMode = "Delta", -- "Velocity" | "Delta" | "ZeroYaw"
-            Key = Enum.UserInputType.MouseButton2,
+            Key = Enum.KeyCode.None,
         },
         _ResolverHistory = {},
         _LastTriggerTime = 0,
@@ -121,7 +121,7 @@ return function(Ryn)
     end
 
     local function isKeyActive(key)
-        if key == nil or key == false or key == "None" then
+        if key == nil or key == false or key == "None" or key == Enum.KeyCode.None then
             return true
         end
         if typeof(key) == "string" then

@@ -984,7 +984,7 @@ return function(Ryn)
         end
 
         -- 3. Health Bar ESP
-        if State.HealthBarEnabled then
+        if State.HealthBarEnabled and hum then
             local frac = math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1)
             local barW = State.HealthBarWidth
             local barX = boxX - barW - 4

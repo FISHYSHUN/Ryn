@@ -141,7 +141,7 @@ AimToggle:AddKeybind({
 AimMain:AddDropdown({
     Name = "Aiming Style",
     Flag = "AimStyle",
-    Values = { "Camera", "Mouse", "Silent", "Flick", "Bezier" },
+    Values = { "Camera", "Mouse" },
     Default = "Camera",
     Callback = function(v)
         Ryn.Aiming.Config.Style = v
@@ -233,54 +233,6 @@ AimTuning:AddToggle({
     end,
 })
 AimTuning:AddToggle({
-    Name = "Silent Raycast Hook",
-    Flag = "AimSilentHook",
-    Default = false,
-    Callback = function(v)
-        Ryn.Aiming.Config.SilentHook = v
-    end,
-})
-AimTuning:AddSlider({
-    Name = "Silent Hit Chance",
-    Flag = "AimSilentHitChance",
-    Min = 1,
-    Max = 100,
-    Increment = 1,
-    Suffix = "%",
-    Default = 100,
-    Callback = function(v)
-        Ryn.Aiming.Config.SilentHitChance = v
-    end,
-})
-AimTuning:AddToggle({
-    Name = "Bone Priority Fallback",
-    Flag = "AimBoneFallback",
-    Default = false,
-    Callback = function(v)
-        Ryn.Aiming.Config.BoneFallbackEnabled = v
-    end,
-})
-AimTuning:AddSlider({
-    Name = "Sticky Break Margin",
-    Flag = "AimStickyBreakDist",
-    Min = 0,
-    Max = 200,
-    Increment = 5,
-    Suffix = "px",
-    Default = 60,
-    Callback = function(v)
-        Ryn.Aiming.Config.StickyBreakDist = v
-    end,
-})
-AimTuning:AddToggle({
-    Name = "Auto-Reload",
-    Flag = "AimAutoReload",
-    Default = false,
-    Callback = function(v)
-        Ryn.Aiming.Config.AutoReloadEnabled = v
-    end,
-})
-AimTuning:AddToggle({
     Name = "Anti-AntiAim (Resolver)",
     Flag = "AimResolver",
     Default = false,
@@ -298,33 +250,11 @@ AimTuning:AddDropdown({
     end,
 })
 AimTuning:AddToggle({
-    Name = "Recoil Control",
-    Flag = "AimRecoilControl",
+    Name = "Triggerbot",
+    Flag = "AimTriggerbot",
     Default = false,
     Callback = function(v)
-        Ryn.Aiming.Config.RecoilControlEnabled = v
-    end,
-})
-AimTuning:AddSlider({
-    Name = "Recoil Pull Y",
-    Flag = "AimRecoilPullY",
-    Min = 0,
-    Max = 20,
-    Increment = 0.5,
-    Default = 4,
-    Callback = function(v)
-        Ryn.Aiming.Config.RecoilPullY = v
-    end,
-})
-AimTuning:AddSlider({
-    Name = "Recoil Pull X",
-    Flag = "AimRecoilPullX",
-    Min = -10,
-    Max = 10,
-    Increment = 0.5,
-    Default = 0,
-    Callback = function(v)
-        Ryn.Aiming.Config.RecoilPullX = v
+        Ryn.Aiming.Config.TriggerbotEnabled = v
     end,
 })
 AimTuning:AddToggle({
@@ -1488,6 +1418,271 @@ if Ryn.Arsenal then
         Default = 240,
         Callback = function(v)
             Ryn.Arsenal.Config.VisualBulletSpeed = v
+        end,
+    })
+end
+
+if Ryn.Rivals then
+    -- ============================================================================
+    -- TAB 6B: RIVALS (Decompiled Place 17625359962 / GameId 6035872082)
+    -- ============================================================================
+    local RivalsTab = Window:AddTab({ Name = "Rivals", Icon = "Crosshair" })
+    RivalsTab:SetBadge("GAME", "Accent")
+
+    local RivalsLeft = RivalsTab:AddSection({ Name = "Aimbot, Silent Aim & ESP", Side = "Left" })
+    RivalsLeft:AddToggle({
+        Name = "RIVALS Aimbot",
+        Flag = "RivalsAimbot",
+        Default = false,
+        Callback = function(v) Ryn.Rivals.Config.AimbotEnabled = v end,
+    }):AddKeybind({
+        Flag = "RivalsAimbotKey",
+        Default = Enum.KeyCode.None,
+        Mode = "Toggle",
+    })
+    RivalsLeft:AddDropdown({
+        Name = "Aimbot Style",
+        Flag = "RivalsAimStyle",
+        Values = { "Camera", "Mouse" },
+        Default = "Camera",
+        Callback = function(v) Ryn.Rivals.Config.AimbotStyle = v end,
+    })
+    RivalsLeft:AddDropdown({
+        Name = "Target Hitbox",
+        Flag = "RivalsAimPart",
+        Values = { "Head", "HitboxHead", "HitboxBody", "HumanoidRootPart" },
+        Default = "Head",
+        Callback = function(v)
+            Ryn.Rivals.Config.AimbotTargetPart = v
+            Ryn.Rivals.Config.SilentAimTargetPart = v
+        end,
+    })
+    RivalsLeft:AddSlider({
+        Name = "Aimbot FOV",
+        Flag = "RivalsAimFOV",
+        Min = 30,
+        Max = 450,
+        Increment = 5,
+        Suffix = "px",
+        Default = 160,
+        Callback = function(v) Ryn.Rivals.Config.AimbotFOV = v end,
+    })
+    RivalsLeft:AddSlider({
+        Name = "Aimbot Smoothness",
+        Flag = "RivalsAimSmooth",
+        Min = 0.05,
+        Max = 1,
+        Increment = 0.05,
+        Default = 0.2,
+        Callback = function(v) Ryn.Rivals.Config.AimbotSmoothness = v end,
+    })
+    RivalsLeft:AddToggle({
+        Name = "Wall Check",
+        Flag = "RivalsWallCheck",
+        Default = true,
+        Callback = function(v) Ryn.Rivals.Config.AimbotWallCheck = v end,
+    })
+    RivalsLeft:AddToggle({
+        Name = "Team Check",
+        Flag = "RivalsTeamCheck",
+        Default = true,
+        Callback = function(v) Ryn.Rivals.Config.AimbotTeamCheck = v end,
+    })
+    RivalsLeft:AddDivider()
+    RivalsLeft:AddToggle({
+        Name = "Silent Aim (Utility Hook)",
+        Flag = "RivalsSilentAim",
+        Default = false,
+        Callback = function(v)
+            Ryn.Rivals.Config.SilentAimEnabled = v
+            Ryn.Rivals:Apply()
+        end,
+    })
+    RivalsLeft:AddSlider({
+        Name = "Silent Aim FOV",
+        Flag = "RivalsSilentFOV",
+        Min = 30,
+        Max = 500,
+        Increment = 10,
+        Suffix = "px",
+        Default = 180,
+        Callback = function(v) Ryn.Rivals.Config.SilentAimFOV = v end,
+    })
+    RivalsLeft:AddSlider({
+        Name = "Silent Hit Chance",
+        Flag = "RivalsSilentChance",
+        Min = 1,
+        Max = 100,
+        Increment = 1,
+        Suffix = "%",
+        Default = 100,
+        Callback = function(v) Ryn.Rivals.Config.SilentAimHitChance = v end,
+    })
+    RivalsLeft:AddDivider()
+    RivalsLeft:AddToggle({
+        Name = "RIVALS ESP",
+        Flag = "RivalsESP",
+        Default = false,
+        Callback = function(v) Ryn.Rivals.Config.EspEnabled = v end,
+    }):AddColorPicker({
+        Flag = "RivalsEspColor",
+        Default = Color3.fromRGB(116, 179, 255),
+        Callback = function(c) Ryn.Rivals.Config.EspColor = c end,
+    })
+    RivalsLeft:AddToggle({
+        Name = "ESP Health Bar",
+        Flag = "RivalsEspHealth",
+        Default = true,
+        Callback = function(v) Ryn.Rivals.Config.EspShowHealth = v end,
+    })
+    RivalsLeft:AddToggle({
+        Name = "ESP Distance",
+        Flag = "RivalsEspDist",
+        Default = true,
+        Callback = function(v) Ryn.Rivals.Config.EspShowDistance = v end,
+    })
+
+    local RivalsRight = RivalsTab:AddSection({ Name = "Fast Shoot, HitBox Chams & Mods", Side = "Right" })
+    RivalsRight:AddToggle({
+        Name = "Fast Shoot",
+        Flag = "RivalsFastShoot",
+        Default = false,
+        Callback = function(v)
+            Ryn.Rivals.Config.FastShootEnabled = v
+            Ryn.Rivals:Apply()
+        end,
+    })
+    RivalsRight:AddSlider({
+        Name = "FireRate Cooldown Scale",
+        Flag = "RivalsFireRateScale",
+        Min = 0.05,
+        Max = 1,
+        Increment = 0.05,
+        Suffix = "x",
+        Default = 0.25,
+        Callback = function(v)
+            Ryn.Rivals.Config.FireRateScale = v
+            Ryn.Rivals:Apply()
+        end,
+    })
+    RivalsRight:AddToggle({
+        Name = "No Spread",
+        Flag = "RivalsNoSpread",
+        Default = false,
+        Callback = function(v)
+            Ryn.Rivals.Config.NoSpread = v
+            Ryn.Rivals:Apply()
+        end,
+    })
+    RivalsRight:AddToggle({
+        Name = "No Recoil",
+        Flag = "RivalsNoRecoil",
+        Default = false,
+        Callback = function(v)
+            Ryn.Rivals.Config.NoRecoil = v
+            Ryn.Rivals:Apply()
+        end,
+    })
+    RivalsRight:AddToggle({
+        Name = "Instant Equip",
+        Flag = "RivalsInstantEquip",
+        Default = false,
+        Callback = function(v)
+            Ryn.Rivals.Config.InstantEquip = v
+            Ryn.Rivals:Apply()
+        end,
+    })
+    RivalsRight:AddToggle({
+        Name = "Grab Small Hitboxes",
+        Flag = "RivalsSmallHitbox",
+        Default = false,
+        Callback = function(v)
+            Ryn.Rivals.Config.GrabSmallHitboxes = v
+            Ryn.Rivals:Apply()
+        end,
+    })
+    RivalsRight:AddDivider()
+    RivalsRight:AddToggle({
+        Name = "HitBox Chams (Through Walls)",
+        Flag = "RivalsHitboxChams",
+        Default = false,
+        Callback = function(v) Ryn.Rivals.Config.HitboxChamsEnabled = v end,
+    }):AddColorPicker({
+        Flag = "RivalsHitboxChamsColor",
+        Default = Color3.fromRGB(255, 85, 110),
+        Callback = function(c) Ryn.Rivals.Config.HitboxChamsColor = c end,
+    })
+    RivalsRight:AddSlider({
+        Name = "HitBox Chams Transparency",
+        Flag = "RivalsChamsTrans",
+        Min = 0,
+        Max = 0.95,
+        Increment = 0.05,
+        Default = 0.65,
+        Callback = function(v) Ryn.Rivals.Config.HitboxChamsTransparency = v end,
+    })
+    RivalsRight:AddToggle({
+        Name = "Expand HitboxHead",
+        Flag = "RivalsExpandHead",
+        Default = false,
+        Callback = function(v) Ryn.Rivals.Config.ExpandHead = v end,
+    })
+    RivalsRight:AddSlider({
+        Name = "Head Hitbox Scale",
+        Flag = "RivalsHeadScale",
+        Min = 1,
+        Max = 5,
+        Increment = 0.25,
+        Suffix = "x",
+        Default = 2.0,
+        Callback = function(v) Ryn.Rivals.Config.HeadScale = v end,
+    })
+    RivalsRight:AddToggle({
+        Name = "Expand HitboxBody",
+        Flag = "RivalsExpandBody",
+        Default = false,
+        Callback = function(v) Ryn.Rivals.Config.ExpandBody = v end,
+    })
+    RivalsRight:AddSlider({
+        Name = "Body Hitbox Scale",
+        Flag = "RivalsBodyScale",
+        Min = 1,
+        Max = 4,
+        Increment = 0.25,
+        Suffix = "x",
+        Default = 1.6,
+        Callback = function(v) Ryn.Rivals.Config.BodyScale = v end,
+    })
+    RivalsRight:AddDivider()
+    RivalsRight:AddToggle({
+        Name = "RIVALS TriggerBot",
+        Flag = "RivalsTriggerBot",
+        Default = false,
+        Callback = function(v) Ryn.Rivals.Config.TriggerBot = v end,
+    })
+    RivalsRight:AddToggle({
+        Name = "Always Sprint",
+        Flag = "RivalsAlwaysSprint",
+        Default = false,
+        Callback = function(v) Ryn.Rivals.Config.AlwaysSprint = v end,
+    })
+    RivalsRight:AddToggle({
+        Name = "Slide Boost",
+        Flag = "RivalsSlideBoost",
+        Default = false,
+        Callback = function(v) Ryn.Rivals.Config.SlideBoost = v end,
+    })
+    RivalsRight:AddToggle({
+        Name = "Slide-Jump Momentum",
+        Flag = "RivalsSlideJumpBoost",
+        Default = false,
+        Callback = function(v) Ryn.Rivals.Config.SlideJumpBoost = v end,
+    })
+    RivalsRight:AddButton({
+        Name = "Restore All RIVALS Stats",
+        Callback = function()
+            Ryn.Rivals:RestoreAll()
+            Ryn:Notify({ Title = "Rivals", Content = "Restored all ItemLibrary stats, hitboxes & chams.", Type = "Info", Duration = 2 })
         end,
     })
 end
