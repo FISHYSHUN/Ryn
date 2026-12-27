@@ -104,9 +104,7 @@ return function(Ryn)
     local espPool = {} -- [Player] = { Corners={}, Text=Drawing, HpBg=Drawing, HpBar=Drawing }
     local chamsFolder = Instance.new("Folder")
     chamsFolder.Name = "RynRivalsHitboxChams"
-    if RootGui then
-        chamsFolder.Parent = RootGui
-    end
+    chamsFolder.Parent = workspace.CurrentCamera or (LocalPlayer and LocalPlayer:FindFirstChild("PlayerGui")) or workspace
 
     local visRayParams = RaycastParams.new()
     visRayParams.FilterType = Enum.RaycastFilterType.Exclude
