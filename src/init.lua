@@ -54,12 +54,6 @@ local GAME_MODULES = {
         PlaceIds = { [286090429] = true },
     },
     {
-        Path = "src/Features/Rivals.lua",
-        Name = "Rivals",
-        GameIds = { [6035872082] = true },
-        PlaceIds = { [17625359962] = true },
-    },
-    {
         Path = "src/Features/SpinAndHide.lua",
         Name = "SpinAndHide",
         GameIds = { [10775439496] = true },
