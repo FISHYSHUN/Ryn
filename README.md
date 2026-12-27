@@ -8,7 +8,7 @@ A pixel-art, browser-tabbed Roblox Luau UI library designed for client-side exec
 - **Icon-Only Left Pixel Tab Rail & Studio Palette Bar**: Compact `44px` icon-only left rail with centered 8x8 pixel icons, hover tooltips, closable tabs, a `+` tab launcher, plus a `22px` Pixilart-inspired Studio Header Bar with quick theme palette swatches (`RynCave`, `RynForest`, `RynDark`, `GameBoy`, `Cyberpunk`, `Crimson`) and live opacity readout.
 - **High-FPS 128x128 OLED Cave + Heartbeat White Glow**: Default `RynCave` OLED-black theme paired with a `128x128` `EditableImage` pixelated cavern + bottom-center Bayer-dithered white heartbeat glow—baked once at initialization (zero per-frame pixel buffer writes for maximum FPS) and scaled by `Window:SetTransparency(alpha)` + `Delete` toggle keybind (`Window:SetToggleKey`).
 - **Sharp Pixel Bevels**: Double-bordered `0px`-radius pixel frames with built-in live theme switching (`RynCave`, `RynForest`, `RynDark`, `GameBoy`, `Cyberpunk`, `Crimson`).
-- **Game-Gated Feature Modules**: Core universal modules (`Aiming`, `WeaponVisuals`, `Visuals`, `Movement`, `Utility`) load everywhere, while game-specific modules (`Arsenal.lua`, `Rivals.lua`, `SpinAndHide.lua`) are gated by `GameId`/`PlaceId` in `GAME_MODULES`.
+- **Game-Gated Feature Modules**: Core universal modules (`Aiming`, `WeaponVisuals`, `Visuals`, `Movement`, `Utility`, `Builder`) load everywhere, while game-specific modules (`Arsenal.lua`, `SpinAndHide.lua`) are gated by `GameId`/`PlaceId` in `GAME_MODULES`.
 - **Overlay Popups**: Dropdowns and HSV ColorPickers render in a top-level `OverlayLayer` so they never clip inside scrolling sections.
 - **Potassium Ready**: Uses `cloneref`, `gethui()`, `protectgui`, `getgenv().__RYN_INSTANCE` auto-cleanup on re-execute, and `writefile`/`readfile` JSON config persistence.
 
@@ -187,10 +187,6 @@ Ryn (Delete = Toggle Menu | ; = Command Palette)
     │   ├── Force Headshot (HitPart Remote Hook) & Fast Projectiles (No Drop)
     │   ├── Weapon & View (Rapid Fire, Full Auto, Instant Reload/Equip, No Slowdown, Third Person)
     │   └── Custom Bullet Types & Visual Projectile Tracers
-    ├── RIVALS
-    │   ├── Hitbox Expander (Head/Body Scale, Hitbox Transparency, Team Check)
-    │   ├── No Camera Recoil (ItemLibrary) & RIVALS TriggerBot
-    │   └── Always Sprint, Slide Boost & Slide-Jump Momentum
     └── Spin & Hide
         ├── Role & Item ESP (Shooter, Survivor, Floor Guns, Medkits, Revive & Hiding Spots)
         ├── Shooter-Distance Safety Ranking ([SAFE] / [MED] / [DANGER]) & Proximity Alert
@@ -228,7 +224,6 @@ Ryn/
         ├── Utility.lua         # Ryn.Utility (Hitbox/ServerBrowser/AutoClicker/ChatAlert/GameVolume)
         ├── Builder.lua         # Ryn.Builder (Minecraft-style freebuild, mass build, hotbar tools, undo/redo)
         ├── Arsenal.lua         # Ryn.Arsenal (Game-gated: Weapon mods, HitPart ForceHeadshot, FastProjectiles)
-        ├── Rivals.lua          # Ryn.Rivals (Game-gated: HitboxExpander, NoCameraRecoil, TriggerBot, Slide/SlideJump)
         └── SpinAndHide.lua     # Ryn.SpinAndHide (Game-gated: Role/Safety ESP, ShooterAlert, Stamina, AutoInteract)
 ```
 
@@ -291,6 +286,5 @@ Ryn/
 | `Ryn.Movement` | 10 movement features (`WalkSpeedEnabled`, `JumpPowerEnabled`, `InfiniteJumpEnabled`, `FlyEnabled`, `NoclipEnabled`, `BunnyHopEnabled`, `ClickTPEnabled`, `SpinBotEnabled`, `AntiVoidEnabled`, `GhostMarkerEnabled`). |
 | `Ryn.Utility` | Utility & tool/player misc features (`TriggerBotEnabled`, `HitboxEnabled`, `RapidFireEnabled`, `ToolReach`, `AutoUseTool`, `AutoEquipTool`, `FollowPlayer`, `AntiSit`, `WalkFling`, `Spectate`, `TeleportTo`, `AntiAFKEnabled`, `ServerHop`, `Rejoin`, `SetFPSBoost`, `SetLogCallback`). |
 | `Ryn.Arsenal` | Game-gated Arsenal weapon & state mods (`NoSpread`, `NoRecoil`, `RapidFire`, `FullAuto`, `InstantReload`, `InstantEquip`, `MultiBullet`, `MaxRange`, `NoSlowdown`, `InfiniteAmmo`, `ThirdPerson`, `BulletType`, `VisualBulletType`, `VisualBulletSpeed`, `RestoreAll`). |
-| `Ryn.Rivals` | Game-gated RIVALS server-affecting mods (`ExpandHead`, `HeadScale`, `ExpandBody`, `BodyScale`, `HitboxTransparency`, `NoCameraRecoil`, `TriggerBot`, `TriggerDelayMs`, `AlwaysSprint`, `SlideBoost`, `RestoreAll`). |
 | `Ryn.SpinAndHide` | Game-gated Spin and Hide 2D ESP & automation (`ShooterESP`, `SurvivorESP`, `FloorGunESP`, `MedkitAndReviveESP`, `HidingESP`, `InstantInteract`, `AutoDoors`, `AutoRevive`, `AutoMedkit`, `AntiBlind`, `NoGunRecoil`, `NoGunSpread`, `AntiLightsOut`, `GrabNearestGun`, `TeleportNearestMedkit`, `TeleportToShooter`, `TeleportToSurvivor`, `RestoreAll`). |
 | `Ryn:Unload()` | Disconnects all tracked listeners and destroys the GUI. |
