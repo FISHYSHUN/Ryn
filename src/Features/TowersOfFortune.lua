@@ -34,21 +34,24 @@ return function(Ryn)
     local Config = {
         -- Combat
         KillAura = false,
-        AuraRange = 11.7, -- studs (SERVER_REACH 3.9 * BLOCK 3 = 11.7)
-        AuraDelayMs = 120,
+        AuraRange = 9.0, -- studs (3.0 blocks = safe client reach; SERVER_REACH is 11.7)
+        AuraDelayMs = 220,
         AuraTeamCheck = true,
+        AuraWallCheck = true,
         AuraTargetBots = false,
         AuraSwingVisual = true,
         ExtendedReach = false,
-        ReachBlocks = 3.9,
+        ReachBlocks = 3.5,
         ExtendedBuildReach = false,
-        BuildReachBlocks = 5.5,
+        BuildReachBlocks = 5.2,
 
         -- Movement & Survival
         Fly = false,
-        FlySpeed = 0.75,
+        FlySpeed = 0.26,
+        AirJump = false,
+        Scaffold = false,
         SpeedBoost = false,
-        SpeedMultiplier = 1.35,
+        SpeedMultiplier = 1.15,
         LowGravity = false,
         GravityScale = 0.65,
         AlwaysSprint = false,
@@ -75,6 +78,7 @@ return function(Ryn)
     local cachedHud = nil
     local cachedViewmodel = nil
     local cachedChars = nil
+    local cachedBlocks = nil
 
     local function safeRequire(inst)
         if not inst or not inst:IsA("ModuleScript") then return nil end
@@ -141,6 +145,25 @@ return function(Ryn)
         return cachedChars
     end
 
+    local function getBlocks()
+        if not cachedBlocks then cachedBlocks = getPoFModule("Blocks") end
+        return cachedBlocks
+    end
+
+    local visParams = RaycastParams.new()
+    visParams.FilterType = Enum.RaycastFilterType.Exclude
+    visParams.IgnoreWater = true
+    local visExcludes = {}
+
+    local function hasLineOfSight(originPos, targetPos, myChar, targetChar)
+        table.clear(visExcludes)
+        if myChar then table.insert(visExcludes, myChar) end
+        if targetChar then table.insert(visExcludes, targetChar) end
+        visParams.FilterDescendantsInstances = visExcludes
+        local hit = Workspace:Raycast(originPos, targetPos - originPos, visParams)
+        return hit == nil
+    end
+
     local function isTeammate(player)
         if not player or player == LocalPlayer then return true end
         if LocalPlayer and LocalPlayer.Team ~= nil and player.Team ~= nil then
@@ -170,7 +193,7 @@ return function(Ryn)
         cfg.SPRINT_SPEED = (cachedConfigBackups.SPRINT_SPEED or 5.612) * mult
 
         local gScale = Config.LowGravity and (Config.GravityScale or 1) or 1
-        cfg.GRAVITY = Config.Fly and 0 or ((cachedConfigBackups.GRAVITY or 0.08) * gScale)
+        cfg.GRAVITY = (cachedConfigBackups.GRAVITY or 0.08) * gScale
 
         if Config.AutoBridge then
             local s = getSettings()
@@ -266,17 +289,11 @@ return function(Ryn)
         end
     end
 
-    local weSetFlying = false
-
     function TowersOfFortune:RestoreAll()
         if cachedMCConfig and cachedConfigBackups then
             for k, v in pairs(cachedConfigBackups) do
                 cachedMCConfig[k] = v
             end
-        end
-        if weSetFlying and LocalPlayer then
-            pcall(function() LocalPlayer:SetAttribute("Flying", false) end)
-            weSetFlying = false
         end
         pcall(function() RunService:UnbindFromRenderStep("RynToFFly") end)
         clearAllPlayerEsp()
@@ -286,17 +303,7 @@ return function(Ryn)
     function TowersOfFortune:Set(key, value)
         Config[key] = value
         self:ApplyConfigPatches()
-        if key == "Fly" and LocalPlayer then
-            if value then
-                if not LocalPlayer:GetAttribute("Flying") then
-                    weSetFlying = true
-                end
-                pcall(function() LocalPlayer:SetAttribute("Flying", true) end)
-            elseif weSetFlying then
-                pcall(function() LocalPlayer:SetAttribute("Flying", false) end)
-                weSetFlying = false
-            end
-        elseif key == "EnemyESP" and not value then
+        if key == "EnemyESP" and not value then
             clearAllPlayerEsp()
         elseif key == "DropESP" and not value then
             clearAllDropEsp()
@@ -306,6 +313,9 @@ return function(Ryn)
     local lastAuraTime = 0
     local lastSafePos = nil
     local lastAntiVoidTime = 0
+    local lastAirJumpTime = 0
+    local lastScaffoldTime = 0
+    local flyTickCount = 0
 
     RunService:BindToRenderStep("RynToFFly", Enum.RenderPriority.Character.Value + 1, function()
         if not Config.Fly then return end
@@ -314,11 +324,6 @@ return function(Ryn)
         local st = mov.state()
         local cam = Workspace.CurrentCamera
         if not st or not cam then return end
-
-        if LocalPlayer and not LocalPlayer:GetAttribute("Flying") then
-            weSetFlying = true
-            pcall(function() LocalPlayer:SetAttribute("Flying", true) end)
-        end
 
         local look = cam.CFrame.LookVector
         local right = cam.CFrame.RightVector
@@ -338,8 +343,15 @@ return function(Ryn)
         if UserInputService:IsKeyDown(Enum.KeyCode.Space) then vert = vert + 1 end
         if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then vert = vert - 1 end
 
-        local spd = Config.FlySpeed or 0.75
-        st.motion = Vector3.new(moveDir.X * spd, vert * (spd * 0.7), moveDir.Z * spd)
+        local spd = Config.FlySpeed or 0.26
+        flyTickCount = (flyTickCount + 1) % 10
+        -- Micro-drop every 10 frames when hovering so server gravity/hover check isn't triggered
+        local vy = vert * (spd * 0.85)
+        if vert == 0 then
+            vy = (flyTickCount == 0) and -0.06 or 0.015
+        end
+
+        st.motion = Vector3.new(moveDir.X * spd, vy, moveDir.Z * spd)
         st.fallDistance = 0
     end)
 
@@ -347,6 +359,42 @@ return function(Ryn)
         local myChar = LocalPlayer and LocalPlayer.Character
         local myValid, myRoot = isValidChar(myChar)
         local mov = getMovement()
+
+        -- AirJump (safe mid-air jump pulse)
+        if Config.AirJump and mov and type(mov.state) == "function" then
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) and not mov.onGround then
+                local now = os.clock()
+                if (now - lastAirJumpTime) >= 0.28 then
+                    lastAirJumpTime = now
+                    local st = mov.state()
+                    if st then
+                        st.motion = Vector3.new(st.motion.X, 0.42, st.motion.Z)
+                        st.fallDistance = 0
+                    end
+                end
+            end
+        end
+
+        -- Scaffold (places held block beneath feet during round; bypasses reach limits)
+        if Config.Scaffold and mov and type(mov.state) == "function" then
+            local now = os.clock()
+            if (now - lastScaffoldTime) >= 0.09 then
+                local inRound = LocalPlayer and LocalPlayer:GetAttribute("InRound")
+                if inRound and Workspace:GetAttribute("RoundState") == "playing" then
+                    local st = mov.state()
+                    local blk = getBlocks()
+                    if st and st.pos and blk and type(blk.placeCell) == "function" then
+                        local cell = Vector3.new(
+                            math.floor(st.pos.X),
+                            math.floor(st.pos.Y - 0.1),
+                            math.floor(st.pos.Z)
+                        )
+                        lastScaffoldTime = now
+                        pcall(blk.placeCell, cell)
+                    end
+                end
+            end
+        end
 
         -- Movement & Config assists
         if Config.AlwaysSprint and mov then
@@ -400,7 +448,7 @@ return function(Ryn)
                             local ok, root = isValidChar(p.Character)
                             if ok then
                                 local d = (root.Position - myPos).Magnitude
-                                if d <= bestDist then
+                                if d <= bestDist and (not Config.AuraWallCheck or hasLineOfSight(myPos, root.Position, myChar, p.Character)) then
                                     bestDist = d
                                     bestChar = p.Character
                                     bestRoot = root
@@ -417,7 +465,7 @@ return function(Ryn)
                                     local ok, root = isValidChar(bot)
                                     if ok then
                                         local d = (root.Position - myPos).Magnitude
-                                        if d <= bestDist then
+                                        if d <= bestDist and (not Config.AuraWallCheck or hasLineOfSight(myPos, root.Position, myChar, bot)) then
                                             bestDist = d
                                             bestChar = bot
                                             bestRoot = root

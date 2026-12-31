@@ -1929,17 +1929,17 @@ if Ryn.TowersOfFortune then
         Name = "Aura Range (studs)",
         Flag = "ToFAuraRange",
         Min = 6,
-        Max = 18,
-        Default = 11.7,
+        Max = 11.4,
+        Default = 9.0,
         Increment = 0.3,
         Callback = function(v) Ryn.TowersOfFortune:Set("AuraRange", v) end,
     })
     TowersCombat:AddSlider({
         Name = "Aura Delay (ms)",
         Flag = "ToFAuraDelay",
-        Min = 50,
-        Max = 400,
-        Default = 120,
+        Min = 120,
+        Max = 500,
+        Default = 220,
         Increment = 10,
         Callback = function(v) Ryn.TowersOfFortune:Set("AuraDelayMs", v) end,
     })
@@ -1948,6 +1948,12 @@ if Ryn.TowersOfFortune then
         Flag = "ToFAuraTeamCheck",
         Default = true,
         Callback = function(v) Ryn.TowersOfFortune:Set("AuraTeamCheck", v) end,
+    })
+    TowersCombat:AddToggle({
+        Name = "Aura Wall Check",
+        Flag = "ToFAuraWallCheck",
+        Default = true,
+        Callback = function(v) Ryn.TowersOfFortune:Set("AuraWallCheck", v) end,
     })
     TowersCombat:AddToggle({
         Name = "Target Bots",
@@ -1966,8 +1972,8 @@ if Ryn.TowersOfFortune then
         Name = "Reach (blocks)",
         Flag = "ToFReachBlocks",
         Min = 3.0,
-        Max = 4.5,
-        Default = 3.9,
+        Max = 3.8,
+        Default = 3.5,
         Increment = 0.1,
         Callback = function(v) Ryn.TowersOfFortune:Set("ReachBlocks", v) end,
     })
@@ -1981,15 +1987,15 @@ if Ryn.TowersOfFortune then
         Name = "Build Reach (blocks)",
         Flag = "ToFBuildReachBlocks",
         Min = 4.5,
-        Max = 5.7,
-        Default = 5.5,
+        Max = 5.5,
+        Default = 5.2,
         Increment = 0.1,
         Callback = function(v) Ryn.TowersOfFortune:Set("BuildReachBlocks", v) end,
     })
 
     local TowersMove = TowersTab:AddSection({ Name = "Movement & Visuals", Side = "Right" })
     TowersMove:AddToggle({
-        Name = "Fly (Space / Ctrl)",
+        Name = "Fly (WASD / Space / Ctrl)",
         Flag = "ToFFly",
         Default = false,
         Callback = function(v) Ryn.TowersOfFortune:Set("Fly", v) end,
@@ -1997,11 +2003,23 @@ if Ryn.TowersOfFortune then
     TowersMove:AddSlider({
         Name = "Fly Speed",
         Flag = "ToFFlySpeed",
-        Min = 0.25,
-        Max = 2.0,
-        Default = 0.75,
-        Increment = 0.05,
+        Min = 0.15,
+        Max = 0.45,
+        Default = 0.26,
+        Increment = 0.01,
         Callback = function(v) Ryn.TowersOfFortune:Set("FlySpeed", v) end,
+    })
+    TowersMove:AddToggle({
+        Name = "AirJump (Safe Mid-Air Jump)",
+        Flag = "ToFAirJump",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("AirJump", v) end,
+    })
+    TowersMove:AddToggle({
+        Name = "Scaffold (Auto-Place Under)",
+        Flag = "ToFScaffold",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("Scaffold", v) end,
     })
     TowersMove:AddToggle({
         Name = "Speed Boost",
