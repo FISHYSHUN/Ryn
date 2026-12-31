@@ -10,7 +10,7 @@ return function(Ryn)
     local Services = Ryn._Services
     local Players = Services.Players
     local RunService = Services.RunService
-    local Workspace = Services.Workspace
+    local Workspace = (Services.getService and Services.getService("Workspace")) or workspace
     local UserInputService = Services.UserInputService
     local ReplicatedStorage = Services.getService("ReplicatedStorage")
     local LocalPlayer = Services.LocalPlayer
