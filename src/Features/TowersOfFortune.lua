@@ -79,6 +79,9 @@ return function(Ryn)
     local cachedViewmodel = nil
     local cachedChars = nil
     local cachedBlocks = nil
+    local cachedPlayerPhysics = nil
+    local origPhysicsStep = nil
+    local physicsHookInstalled = false
 
     local function safeRequire(inst)
         if not inst or not inst:IsA("ModuleScript") then return nil end
@@ -148,6 +151,14 @@ return function(Ryn)
     local function getBlocks()
         if not cachedBlocks then cachedBlocks = getPoFModule("Blocks") end
         return cachedBlocks
+    end
+
+    local function getPlayerPhysics()
+        if cachedPlayerPhysics then return cachedPlayerPhysics end
+        local sh = ReplicatedStorage and ReplicatedStorage:FindFirstChild("Shared")
+        local ph = sh and sh:FindFirstChild("Physics")
+        cachedPlayerPhysics = safeRequire(ph and ph:FindFirstChild("PlayerPhysics"))
+        return cachedPlayerPhysics
     end
 
     local visParams = RaycastParams.new()
@@ -289,27 +300,6 @@ return function(Ryn)
         end
     end
 
-    function TowersOfFortune:RestoreAll()
-        if cachedMCConfig and cachedConfigBackups then
-            for k, v in pairs(cachedConfigBackups) do
-                cachedMCConfig[k] = v
-            end
-        end
-        pcall(function() RunService:UnbindFromRenderStep("RynToFFly") end)
-        clearAllPlayerEsp()
-        clearAllDropEsp()
-    end
-
-    function TowersOfFortune:Set(key, value)
-        Config[key] = value
-        self:ApplyConfigPatches()
-        if key == "EnemyESP" and not value then
-            clearAllPlayerEsp()
-        elseif key == "DropESP" and not value then
-            clearAllDropEsp()
-        end
-    end
-
     local lastAuraTime = 0
     local lastSafePos = nil
     local lastAntiVoidTime = 0
@@ -317,63 +307,118 @@ return function(Ryn)
     local lastScaffoldTime = 0
     local flyTickCount = 0
 
-    RunService:BindToRenderStep("RynToFFly", Enum.RenderPriority.Character.Value + 1, function()
-        if not Config.Fly then return end
-        local mov = getMovement()
-        if not mov or type(mov.state) ~= "function" then return end
-        local st = mov.state()
-        local cam = Workspace.CurrentCamera
-        if not st or not cam then return end
+    local function ensurePhysicsHook()
+        if physicsHookInstalled then return end
+        local pp = getPlayerPhysics()
+        if not pp or type(pp.step) ~= "function" then return end
+        physicsHookInstalled = true
+        origPhysicsStep = pp.step
 
-        local look = cam.CFrame.LookVector
-        local right = cam.CFrame.RightVector
-        local flatLook = Vector3.new(look.X, 0, look.Z)
-        local flatRight = Vector3.new(right.X, 0, right.Z)
-        if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit end
-        if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit end
+        local function hookedStep(st, input, ...)
+            local mov = getMovement()
+            local isMine = mov and type(mov.state) == "function" and (st == mov.state())
 
-        local moveDir = Vector3.zero
-        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + flatLook end
-        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - flatLook end
-        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + flatRight end
-        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - flatRight end
-        if moveDir.Magnitude > 0.001 then moveDir = moveDir.Unit end
+            if isMine and Config.Fly then
+                local cam = Workspace.CurrentCamera
+                if cam then
+                    local look = cam.CFrame.LookVector
+                    local right = cam.CFrame.RightVector
+                    local flatLook = Vector3.new(look.X, 0, look.Z)
+                    local flatRight = Vector3.new(right.X, 0, right.Z)
+                    if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit end
+                    if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit end
 
-        local vert = 0
-        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then vert = vert + 1 end
-        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then vert = vert - 1 end
+                    local moveDir = Vector3.zero
+                    if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + flatLook end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - flatLook end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + flatRight end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - flatRight end
+                    if moveDir.Magnitude > 0.001 then moveDir = moveDir.Unit end
 
-        local spd = Config.FlySpeed or 0.26
-        flyTickCount = (flyTickCount + 1) % 10
-        -- Micro-drop every 10 frames when hovering so server gravity/hover check isn't triggered
-        local vy = vert * (spd * 0.85)
-        if vert == 0 then
-            vy = (flyTickCount == 0) and -0.06 or 0.015
+                    local vert = 0
+                    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then vert = vert + 1 end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then vert = vert - 1 end
+
+                    local spd = Config.FlySpeed or 0.26
+                    flyTickCount = (flyTickCount + 1) % 10
+                    local vy = vert * (spd * 0.85)
+                    if vert == 0 then
+                        vy = (flyTickCount == 0) and -0.06 or 0.02
+                    end
+
+                    local flyVec = Vector3.new(moveDir.X * spd, vy, moveDir.Z * spd)
+                    if type(pp.setMotion) == "function" then
+                        pp.setMotion(st, flyVec)
+                    else
+                        st.motion = flyVec
+                    end
+                    st.fallDistance = 0
+
+                    if type(input) == "table" then
+                        input.forward = 0
+                        input.strafe = 0
+                        input.jump = false
+                        input.sneak = false
+                    end
+                    local res = { origPhysicsStep(st, input, ...) }
+                    if type(pp.setMotion) == "function" then
+                        pp.setMotion(st, flyVec)
+                    else
+                        st.motion = flyVec
+                    end
+                    st.fallDistance = 0
+                    return table.unpack(res)
+                end
+            elseif isMine and Config.AirJump then
+                if not st.onGround and UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                    local now = os.clock()
+                    if (now - lastAirJumpTime) >= 0.24 then
+                        lastAirJumpTime = now
+                        st.onGround = true
+                        st.fallDistance = 0
+                        if type(input) == "table" then
+                            input.jump = true
+                        end
+                    end
+                end
+            end
+
+            return origPhysicsStep(st, input, ...)
         end
 
-        st.motion = Vector3.new(moveDir.X * spd, vy, moveDir.Z * spd)
-        st.fallDistance = 0
-    end)
+        pp.step = hookedStep
+    end
+
+    function TowersOfFortune:RestoreAll()
+        if cachedMCConfig and cachedConfigBackups then
+            for k, v in pairs(cachedConfigBackups) do
+                cachedMCConfig[k] = v
+            end
+        end
+        if physicsHookInstalled and cachedPlayerPhysics and origPhysicsStep then
+            cachedPlayerPhysics.step = origPhysicsStep
+            physicsHookInstalled = false
+        end
+        clearAllPlayerEsp()
+        clearAllDropEsp()
+    end
+
+    function TowersOfFortune:Set(key, value)
+        Config[key] = value
+        self:ApplyConfigPatches()
+        if (key == "Fly" or key == "AirJump") and value then
+            ensurePhysicsHook()
+        elseif key == "EnemyESP" and not value then
+            clearAllPlayerEsp()
+        elseif key == "DropESP" and not value then
+            clearAllDropEsp()
+        end
+    end
 
     trackLocal(RunService.Heartbeat:Connect(function()
         local myChar = LocalPlayer and LocalPlayer.Character
         local myValid, myRoot = isValidChar(myChar)
         local mov = getMovement()
-
-        -- AirJump (safe mid-air jump pulse)
-        if Config.AirJump and mov and type(mov.state) == "function" then
-            if UserInputService:IsKeyDown(Enum.KeyCode.Space) and not mov.onGround then
-                local now = os.clock()
-                if (now - lastAirJumpTime) >= 0.28 then
-                    lastAirJumpTime = now
-                    local st = mov.state()
-                    if st then
-                        st.motion = Vector3.new(st.motion.X, 0.42, st.motion.Z)
-                        st.fallDistance = 0
-                    end
-                end
-            end
-        end
 
         -- Scaffold (places held block beneath feet during round; bypasses reach limits)
         if Config.Scaffold and mov and type(mov.state) == "function" then
