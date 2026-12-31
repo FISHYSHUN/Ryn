@@ -34,6 +34,7 @@ return function(Ryn)
     local Config = {
         -- Combat
         KillAura = false,
+        AutoCrit = false,
         AuraRange = 9.0, -- studs (3.0 blocks = safe client reach; SERVER_REACH is 11.7)
         AuraDelayMs = 220,
         AuraTeamCheck = true,
@@ -80,6 +81,8 @@ return function(Ryn)
     local cachedViewmodel = nil
     local cachedChars = nil
     local cachedBlocks = nil
+    local cachedSync = nil
+    local cachedCamera = nil
     local cachedPlayerPhysics = nil
     local cachedCollision = nil
     local origPhysicsStep = nil
@@ -153,6 +156,16 @@ return function(Ryn)
     local function getBlocks()
         if not cachedBlocks then cachedBlocks = getPoFModule("Blocks") end
         return cachedBlocks
+    end
+
+    local function getSync()
+        if not cachedSync then cachedSync = getPoFModule("Sync") end
+        return cachedSync
+    end
+
+    local function getCameraMod()
+        if not cachedCamera then cachedCamera = getPoFModule("Camera") end
+        return cachedCamera
     end
 
     local function getPlayerPhysics()
@@ -608,7 +621,25 @@ return function(Ryn)
                             if ch and type(ch.swing) == "function" then pcall(ch.swing, myChar) end
                         end
                         local freshSprint = (mov and mov.freshSprint) or false
-                        act:FireServer("attack", bestChar, lookVec, freshSprint)
+                        if Config.AutoCrit and mov and type(mov.state) == "function" then
+                            local st = mov.state()
+                            local syncMod = getSync()
+                            local camMod = getCameraMod()
+                            if st and st.pos and st.onGround and syncMod and type(syncMod.send) == "function" then
+                                local yaw = (camMod and camMod.yaw) or st.yaw or 0
+                                local pitch = (camMod and camMod.pitch) or st.pitch or 0
+                                local sneak = st.sneaking == true
+                                pcall(syncMod.send, st.pos + Vector3.new(0, 0.0625, 0), yaw, pitch, false, sneak)
+                                pcall(syncMod.send, st.pos + Vector3.new(0, 0.015, 0), yaw, pitch, false, sneak)
+                                freshSprint = false
+                                act:FireServer("attack", bestChar, lookVec, false)
+                                pcall(syncMod.send, st.pos, yaw, pitch, true, sneak)
+                            else
+                                act:FireServer("attack", bestChar, lookVec, false)
+                            end
+                        else
+                            act:FireServer("attack", bestChar, lookVec, freshSprint)
+                        end
                     end
                 end
             end

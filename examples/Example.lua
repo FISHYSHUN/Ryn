@@ -1925,6 +1925,12 @@ if Ryn.TowersOfFortune then
         Default = false,
         Callback = function(v) Ryn.TowersOfFortune:Set("KillAura", v) end,
     })
+    TowersCombat:AddToggle({
+        Name = "Auto-Crit (Packet Crit)",
+        Flag = "ToFAutoCrit",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("AutoCrit", v) end,
+    })
     TowersCombat:AddSlider({
         Name = "Aura Range (studs)",
         Flag = "ToFAuraRange",
