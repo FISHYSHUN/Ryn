@@ -1981,9 +1981,9 @@ if Ryn.TowersOfFortune then
         Name = "Build Reach (blocks)",
         Flag = "ToFBuildReachBlocks",
         Min = 4.5,
-        Max = 8.0,
-        Default = 6.5,
-        Increment = 0.5,
+        Max = 5.7,
+        Default = 5.5,
+        Increment = 0.1,
         Callback = function(v) Ryn.TowersOfFortune:Set("BuildReachBlocks", v) end,
     })
 

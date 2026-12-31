@@ -42,7 +42,7 @@ return function(Ryn)
         ExtendedReach = false,
         ReachBlocks = 3.9,
         ExtendedBuildReach = false,
-        BuildReachBlocks = 6.5,
+        BuildReachBlocks = 5.5,
 
         -- Movement & Survival
         Fly = false,
@@ -266,12 +266,19 @@ return function(Ryn)
         end
     end
 
+    local weSetFlying = false
+
     function TowersOfFortune:RestoreAll()
         if cachedMCConfig and cachedConfigBackups then
             for k, v in pairs(cachedConfigBackups) do
                 cachedMCConfig[k] = v
             end
         end
+        if weSetFlying and LocalPlayer then
+            pcall(function() LocalPlayer:SetAttribute("Flying", false) end)
+            weSetFlying = false
+        end
+        pcall(function() RunService:UnbindFromRenderStep("RynToFFly") end)
         clearAllPlayerEsp()
         clearAllDropEsp()
     end
@@ -279,7 +286,17 @@ return function(Ryn)
     function TowersOfFortune:Set(key, value)
         Config[key] = value
         self:ApplyConfigPatches()
-        if key == "EnemyESP" and not value then
+        if key == "Fly" and LocalPlayer then
+            if value then
+                if not LocalPlayer:GetAttribute("Flying") then
+                    weSetFlying = true
+                end
+                pcall(function() LocalPlayer:SetAttribute("Flying", true) end)
+            elseif weSetFlying then
+                pcall(function() LocalPlayer:SetAttribute("Flying", false) end)
+                weSetFlying = false
+            end
+        elseif key == "EnemyESP" and not value then
             clearAllPlayerEsp()
         elseif key == "DropESP" and not value then
             clearAllDropEsp()
@@ -290,41 +307,46 @@ return function(Ryn)
     local lastSafePos = nil
     local lastAntiVoidTime = 0
 
+    RunService:BindToRenderStep("RynToFFly", Enum.RenderPriority.Character.Value + 1, function()
+        if not Config.Fly then return end
+        local mov = getMovement()
+        if not mov or type(mov.state) ~= "function" then return end
+        local st = mov.state()
+        local cam = Workspace.CurrentCamera
+        if not st or not cam then return end
+
+        if LocalPlayer and not LocalPlayer:GetAttribute("Flying") then
+            weSetFlying = true
+            pcall(function() LocalPlayer:SetAttribute("Flying", true) end)
+        end
+
+        local look = cam.CFrame.LookVector
+        local right = cam.CFrame.RightVector
+        local flatLook = Vector3.new(look.X, 0, look.Z)
+        local flatRight = Vector3.new(right.X, 0, right.Z)
+        if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit end
+        if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit end
+
+        local moveDir = Vector3.zero
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + flatLook end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - flatLook end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + flatRight end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - flatRight end
+        if moveDir.Magnitude > 0.001 then moveDir = moveDir.Unit end
+
+        local vert = 0
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then vert = vert + 1 end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then vert = vert - 1 end
+
+        local spd = Config.FlySpeed or 0.75
+        st.motion = Vector3.new(moveDir.X * spd, vert * (spd * 0.7), moveDir.Z * spd)
+        st.fallDistance = 0
+    end)
+
     trackLocal(RunService.Heartbeat:Connect(function()
         local myChar = LocalPlayer and LocalPlayer.Character
         local myValid, myRoot = isValidChar(myChar)
         local mov = getMovement()
-
-        -- Fly (drives PoFClient.Movement voxel state directly)
-        if Config.Fly and mov and type(mov.state) == "function" then
-            local st = mov.state()
-            local cam = Workspace.CurrentCamera
-            if st and cam then
-                local look = cam.CFrame.LookVector
-                local right = cam.CFrame.RightVector
-                local flatLook = Vector3.new(look.X, 0, look.Z)
-                local flatRight = Vector3.new(right.X, 0, right.Z)
-                if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit end
-                if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit end
-
-                local moveDir = Vector3.zero
-                if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + flatLook end
-                if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - flatLook end
-                if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + flatRight end
-                if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - flatRight end
-                if moveDir.Magnitude > 0.001 then moveDir = moveDir.Unit end
-
-                local vert = 0
-                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then vert = vert + 1 end
-                if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.C) then
-                    vert = vert - 1
-                end
-
-                local spd = Config.FlySpeed or 0.75
-                st.motion = Vector3.new(moveDir.X * spd, vert * (spd * 0.7), moveDir.Z * spd)
-                st.fallDistance = 0
-            end
-        end
 
         -- Movement & Config assists
         if Config.AlwaysSprint and mov then
