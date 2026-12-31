@@ -1989,6 +1989,21 @@ if Ryn.TowersOfFortune then
 
     local TowersMove = TowersTab:AddSection({ Name = "Movement & Visuals", Side = "Right" })
     TowersMove:AddToggle({
+        Name = "Fly (Space / Ctrl)",
+        Flag = "ToFFly",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("Fly", v) end,
+    })
+    TowersMove:AddSlider({
+        Name = "Fly Speed",
+        Flag = "ToFFlySpeed",
+        Min = 0.25,
+        Max = 2.0,
+        Default = 0.75,
+        Increment = 0.05,
+        Callback = function(v) Ryn.TowersOfFortune:Set("FlySpeed", v) end,
+    })
+    TowersMove:AddToggle({
         Name = "Speed Boost",
         Flag = "ToFSpeedBoost",
         Default = false,

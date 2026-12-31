@@ -11,6 +11,7 @@ return function(Ryn)
     local Players = Services.Players
     local RunService = Services.RunService
     local Workspace = Services.Workspace
+    local UserInputService = Services.UserInputService
     local ReplicatedStorage = Services.getService("ReplicatedStorage")
     local LocalPlayer = Services.LocalPlayer
     local track = Ryn._Internal.track
@@ -44,6 +45,8 @@ return function(Ryn)
         BuildReachBlocks = 6.5,
 
         -- Movement & Survival
+        Fly = false,
+        FlySpeed = 0.75,
         SpeedBoost = false,
         SpeedMultiplier = 1.35,
         LowGravity = false,
@@ -167,7 +170,7 @@ return function(Ryn)
         cfg.SPRINT_SPEED = (cachedConfigBackups.SPRINT_SPEED or 5.612) * mult
 
         local gScale = Config.LowGravity and (Config.GravityScale or 1) or 1
-        cfg.GRAVITY = (cachedConfigBackups.GRAVITY or 0.08) * gScale
+        cfg.GRAVITY = Config.Fly and 0 or ((cachedConfigBackups.GRAVITY or 0.08) * gScale)
 
         if Config.AutoBridge then
             local s = getSettings()
@@ -291,6 +294,37 @@ return function(Ryn)
         local myChar = LocalPlayer and LocalPlayer.Character
         local myValid, myRoot = isValidChar(myChar)
         local mov = getMovement()
+
+        -- Fly (drives PoFClient.Movement voxel state directly)
+        if Config.Fly and mov and type(mov.state) == "function" then
+            local st = mov.state()
+            local cam = Workspace.CurrentCamera
+            if st and cam then
+                local look = cam.CFrame.LookVector
+                local right = cam.CFrame.RightVector
+                local flatLook = Vector3.new(look.X, 0, look.Z)
+                local flatRight = Vector3.new(right.X, 0, right.Z)
+                if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit end
+                if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit end
+
+                local moveDir = Vector3.zero
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + flatLook end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - flatLook end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + flatRight end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - flatRight end
+                if moveDir.Magnitude > 0.001 then moveDir = moveDir.Unit end
+
+                local vert = 0
+                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then vert = vert + 1 end
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.C) then
+                    vert = vert - 1
+                end
+
+                local spd = Config.FlySpeed or 0.75
+                st.motion = Vector3.new(moveDir.X * spd, vert * (spd * 0.7), moveDir.Z * spd)
+                st.fallDistance = 0
+            end
+        end
 
         -- Movement & Config assists
         if Config.AlwaysSprint and mov then
