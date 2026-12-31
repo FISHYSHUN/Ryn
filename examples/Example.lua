@@ -1911,6 +1911,165 @@ if Ryn.SpinAndHide then
     })
 end
 
+if Ryn.TowersOfFortune then
+    -- ============================================================================
+    -- TAB 6D: TOWERS OF FORTUNE (Game-Specific Mods — loaded only in Towers of Fortune)
+    -- ============================================================================
+    local TowersTab = Window:AddTab({ Name = "Towers", Icon = "Crosshair" })
+    TowersTab:SetBadge("GAME", "Accent")
+
+    local TowersCombat = TowersTab:AddSection({ Name = "Combat & Reach", Side = "Left" })
+    TowersCombat:AddToggle({
+        Name = "KillAura",
+        Flag = "ToFKillAura",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("KillAura", v) end,
+    })
+    TowersCombat:AddSlider({
+        Name = "Aura Range (studs)",
+        Flag = "ToFAuraRange",
+        Min = 6,
+        Max = 18,
+        Default = 11.7,
+        Increment = 0.3,
+        Callback = function(v) Ryn.TowersOfFortune:Set("AuraRange", v) end,
+    })
+    TowersCombat:AddSlider({
+        Name = "Aura Delay (ms)",
+        Flag = "ToFAuraDelay",
+        Min = 50,
+        Max = 400,
+        Default = 120,
+        Increment = 10,
+        Callback = function(v) Ryn.TowersOfFortune:Set("AuraDelayMs", v) end,
+    })
+    TowersCombat:AddToggle({
+        Name = "Aura Team Check",
+        Flag = "ToFAuraTeamCheck",
+        Default = true,
+        Callback = function(v) Ryn.TowersOfFortune:Set("AuraTeamCheck", v) end,
+    })
+    TowersCombat:AddToggle({
+        Name = "Target Bots",
+        Flag = "ToFAuraBots",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("AuraTargetBots", v) end,
+    })
+    TowersCombat:AddDivider()
+    TowersCombat:AddToggle({
+        Name = "Extended Attack Reach",
+        Flag = "ToFExtendedReach",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("ExtendedReach", v) end,
+    })
+    TowersCombat:AddSlider({
+        Name = "Reach (blocks)",
+        Flag = "ToFReachBlocks",
+        Min = 3.0,
+        Max = 4.5,
+        Default = 3.9,
+        Increment = 0.1,
+        Callback = function(v) Ryn.TowersOfFortune:Set("ReachBlocks", v) end,
+    })
+    TowersCombat:AddToggle({
+        Name = "Extended Build Reach",
+        Flag = "ToFExtendedBuildReach",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("ExtendedBuildReach", v) end,
+    })
+    TowersCombat:AddSlider({
+        Name = "Build Reach (blocks)",
+        Flag = "ToFBuildReachBlocks",
+        Min = 4.5,
+        Max = 8.0,
+        Default = 6.5,
+        Increment = 0.5,
+        Callback = function(v) Ryn.TowersOfFortune:Set("BuildReachBlocks", v) end,
+    })
+
+    local TowersMove = TowersTab:AddSection({ Name = "Movement & Visuals", Side = "Right" })
+    TowersMove:AddToggle({
+        Name = "Speed Boost",
+        Flag = "ToFSpeedBoost",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("SpeedBoost", v) end,
+    })
+    TowersMove:AddSlider({
+        Name = "Speed Multiplier",
+        Flag = "ToFSpeedMult",
+        Min = 1.0,
+        Max = 2.0,
+        Default = 1.35,
+        Increment = 0.05,
+        Callback = function(v) Ryn.TowersOfFortune:Set("SpeedMultiplier", v) end,
+    })
+    TowersMove:AddToggle({
+        Name = "Low Gravity",
+        Flag = "ToFLowGravity",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("LowGravity", v) end,
+    })
+    TowersMove:AddSlider({
+        Name = "Gravity Scale",
+        Flag = "ToFGravityScale",
+        Min = 0.25,
+        Max = 1.0,
+        Default = 0.65,
+        Increment = 0.05,
+        Callback = function(v) Ryn.TowersOfFortune:Set("GravityScale", v) end,
+    })
+    TowersMove:AddToggle({
+        Name = "Always Sprint",
+        Flag = "ToFAlwaysSprint",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("AlwaysSprint", v) end,
+    })
+    TowersMove:AddToggle({
+        Name = "No Freeze",
+        Flag = "ToFNoFreeze",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("NoFreeze", v) end,
+    })
+    TowersMove:AddToggle({
+        Name = "Auto-Bridge Assist",
+        Flag = "ToFAutoBridge",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("AutoBridge", v) end,
+    })
+    TowersMove:AddToggle({
+        Name = "Anti-Void Recovery",
+        Flag = "ToFAntiVoid",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("AntiVoid", v) end,
+    })
+    TowersMove:AddDivider()
+    TowersMove:AddToggle({
+        Name = "Enemy ESP (2D Corners)",
+        Flag = "ToFEnemyESP",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("EnemyESP", v) end,
+    })
+    TowersMove:AddToggle({
+        Name = "Drop ESP",
+        Flag = "ToFDropESP",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("DropESP", v) end,
+    })
+    TowersMove:AddToggle({
+        Name = "Valuable Drops Only",
+        Flag = "ToFDropValuableOnly",
+        Default = true,
+        Callback = function(v) Ryn.TowersOfFortune:Set("DropValuableOnly", v) end,
+    })
+    TowersMove:AddButton({
+        Name = "Restore All",
+        Callback = function()
+            Ryn.TowersOfFortune:RestoreAll()
+            Ryn:Notify({ Title = "Towers of Fortune", Content = "Restored MC.Config & cleared ESP.", Type = "Info", Duration = 2 })
+        end,
+    })
+end
+
 -- ============================================================================
 -- TAB 6: SERVERS (Browser & Quick Join)
 -- ============================================================================

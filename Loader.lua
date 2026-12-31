@@ -98,6 +98,12 @@ local GAME_MODULES = {
         GameIds = { [10775439496] = true },
         PlaceIds = { [122378709558996] = true },
     },
+    {
+        Path = "src/Features/TowersOfFortune.lua",
+        Name = "TowersOfFortune",
+        GameIds = { [10773001670] = true },
+        PlaceIds = { [108114331578868] = true },
+    },
 }
 
 local ModuleCache = {}
