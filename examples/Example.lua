@@ -2010,6 +2010,12 @@ if Ryn.TowersOfFortune then
         Callback = function(v) Ryn.TowersOfFortune:Set("FlySpeed", v) end,
     })
     TowersMove:AddToggle({
+        Name = "AirWalk (Ghost Platform)",
+        Flag = "ToFAirWalk",
+        Default = false,
+        Callback = function(v) Ryn.TowersOfFortune:Set("AirWalk", v) end,
+    })
+    TowersMove:AddToggle({
         Name = "AirJump (Safe Mid-Air Jump)",
         Flag = "ToFAirJump",
         Default = false,

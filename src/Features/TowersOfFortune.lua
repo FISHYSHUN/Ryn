@@ -48,6 +48,7 @@ return function(Ryn)
         -- Movement & Survival
         Fly = false,
         FlySpeed = 0.26,
+        AirWalk = false,
         AirJump = false,
         Scaffold = false,
         SpeedBoost = false,
@@ -80,6 +81,7 @@ return function(Ryn)
     local cachedChars = nil
     local cachedBlocks = nil
     local cachedPlayerPhysics = nil
+    local cachedCollision = nil
     local origPhysicsStep = nil
     local physicsHookInstalled = false
 
@@ -159,6 +161,13 @@ return function(Ryn)
         local ph = sh and sh:FindFirstChild("Physics")
         cachedPlayerPhysics = safeRequire(ph and ph:FindFirstChild("PlayerPhysics"))
         return cachedPlayerPhysics
+    end
+
+    local function getCollision()
+        if cachedCollision then return cachedCollision end
+        local mc = ReplicatedStorage and ReplicatedStorage:FindFirstChild("MC")
+        cachedCollision = safeRequire(mc and mc:FindFirstChild("Collision"))
+        return cachedCollision
     end
 
     local visParams = RaycastParams.new()
@@ -389,6 +398,21 @@ return function(Ryn)
         pp.step = hookedStep
     end
 
+    local airWalkPart = nil
+    local airWalkY = nil
+
+    local function destroyAirWalk()
+        if airWalkPart then
+            local col = getCollision()
+            if col and type(col.removePart) == "function" then
+                pcall(col.removePart, airWalkPart)
+            end
+            pcall(function() airWalkPart:Destroy() end)
+            airWalkPart = nil
+        end
+        airWalkY = nil
+    end
+
     function TowersOfFortune:RestoreAll()
         if cachedMCConfig and cachedConfigBackups then
             for k, v in pairs(cachedConfigBackups) do
@@ -399,6 +423,7 @@ return function(Ryn)
             cachedPlayerPhysics.step = origPhysicsStep
             physicsHookInstalled = false
         end
+        destroyAirWalk()
         clearAllPlayerEsp()
         clearAllDropEsp()
     end
@@ -408,6 +433,8 @@ return function(Ryn)
         self:ApplyConfigPatches()
         if (key == "Fly" or key == "AirJump") and value then
             ensurePhysicsHook()
+        elseif key == "AirWalk" and not value then
+            destroyAirWalk()
         elseif key == "EnemyESP" and not value then
             clearAllPlayerEsp()
         elseif key == "DropESP" and not value then
@@ -415,10 +442,59 @@ return function(Ryn)
         end
     end
 
-    trackLocal(RunService.Heartbeat:Connect(function()
+    trackLocal(RunService.Heartbeat:Connect(function(dt)
         local myChar = LocalPlayer and LocalPlayer.Character
         local myValid, myRoot = isValidChar(myChar)
         local mov = getMovement()
+
+        -- AirWalk (registers a 24x1x24 invisible platform in MC.Collision under player)
+        if Config.AirWalk and myValid and myRoot then
+            local col = getCollision()
+            local cfg = getMCConfig()
+            local blockSize = (cfg and cfg.BLOCK) or 3
+            local st = (mov and type(mov.state) == "function") and mov.state() or nil
+            local feetY = (st and st.pos) and (st.pos.Y * blockSize) or (myRoot.Position.Y - 3)
+            local posX = (st and st.pos) and (st.pos.X * blockSize) or myRoot.Position.X
+            local posZ = (st and st.pos) and (st.pos.Z * blockSize) or myRoot.Position.Z
+
+            if not airWalkY then
+                airWalkY = feetY - 0.5
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                airWalkY = math.max(airWalkY, feetY - 0.5)
+            elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+                airWalkY = airWalkY - (14 * (dt or 0.016))
+            end
+
+            if not airWalkPart or not airWalkPart.Parent then
+                airWalkPart = Instance.new("Part")
+                airWalkPart.Name = "RynAirWalkPad"
+                airWalkPart.Anchored = true
+                airWalkPart.CanCollide = true
+                airWalkPart.Transparency = 1
+                airWalkPart.Size = Vector3.new(24, 1, 24)
+                airWalkPart.CFrame = CFrame.new(posX, airWalkY, posZ)
+                airWalkPart.Parent = Workspace
+                if col and type(col.addPart) == "function" then
+                    pcall(col.addPart, airWalkPart)
+                end
+            else
+                local targetPos = Vector3.new(posX, airWalkY, posZ)
+                if math.abs(airWalkPart.Position.Y - airWalkY) > 0.05
+                    or math.abs(airWalkPart.Position.X - posX) > 6
+                    or math.abs(airWalkPart.Position.Z - posZ) > 6 then
+                    if col and type(col.removePart) == "function" then
+                        pcall(col.removePart, airWalkPart)
+                    end
+                    airWalkPart.CFrame = CFrame.new(targetPos)
+                    if col and type(col.addPart) == "function" then
+                        pcall(col.addPart, airWalkPart)
+                    end
+                end
+            end
+        elseif airWalkPart then
+            destroyAirWalk()
+        end
 
         -- Scaffold (places held block beneath feet during round; bypasses reach limits)
         if Config.Scaffold and mov and type(mov.state) == "function" then
